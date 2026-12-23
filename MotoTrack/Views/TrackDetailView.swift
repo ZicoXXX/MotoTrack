@@ -1,0 +1,186 @@
+import SwiftUI
+import MapKit
+import Charts
+
+struct TrackDetailView: View {
+    let session: TrackSession
+    @EnvironmentObject private var motionService: MotionAndCalibrationService
+
+    @State private var useAutoCalibration = true
+    @State private var exportedItem: ExportShareItem?
+    @State private var calibrationReport: AutoCalibrationReport?
+    @State private var exportError: String?
+
+    struct ExportShareItem: Identifiable {
+        let id = UUID()
+        let url: URL
+    }
+
+    private var previewResult: PoseCalibrationEngine.CalibratedSessionResult {
+        if useAutoCalibration {
+            return PoseCalibrationEngine.calibrateForExport(
+                session: session,
+                fallbackReference: motionService.config.isCalibrated ? motionService.config.mountReference : nil
+            )
+        } else {
+            return PoseCalibrationEngine.CalibratedSessionResult(
+                calibratedPoints: session.points,
+                report: AutoCalibrationReport(
+                    method: "live_calibration_as_recorded",
+                    referenceQuaternion: motionService.config.mountReference,
+                    segmentStart: nil,
+                    segmentEnd: nil,
+                    segmentDuration: 0,
+                    sampleCount: 0,
+                    summary: "使用骑行时记录的实时校准值"
+                )
+            )
+        }
+    }
+
+    var body: some View {
+        let preview = previewResult
+        let points = preview.calibratedPoints
+
+        ScrollView {
+            VStack(spacing: 16) {
+                // Route Map
+                Map {
+                    if points.count > 1 {
+                        MapPolyline(coordinates: points.map(\.coordinate))
+                            .stroke(.orange, lineWidth: 4)
+                    }
+                    ForEach(session.waypoints) { wp in
+                        Marker(wp.label, coordinate: CLLocationCoordinate2D(latitude: wp.latitude, longitude: wp.longitude))
+                            .tint(.cyan)
+                    }
+                }
+                .frame(height: 240)
+                .clipShape(RoundedRectangle(cornerRadius: 16))
+                .padding(.horizontal)
+
+                // Key Stats
+                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
+                    MetricTile(title: "总里程", value: String(format: "%.2f km", session.totalDistanceMeters / 1000.0), icon: "road.lanes")
+                    MetricTile(title: "最高速度", value: String(format: "%.0f km/h", session.maxSpeedKmh), icon: "speedometer")
+                    MetricTile(title: "累计爬升", value: String(format: "+%.0f m", session.totalElevationGain), icon: "mountain.2.fill")
+                    MetricTile(title: "最大左倾", value: String(format: "%.1f°", abs(points.map(\.attitude.roll).min() ?? 0)), icon: "arrow.turn.up.left")
+                    MetricTile(title: "最大右倾", value: String(format: "%.1f°", max(0, points.map(\.attitude.roll).max() ?? 0)), icon: "arrow.turn.up.right")
+                    MetricTile(title: "总点数", value: "\(points.count)", icon: "dot.radiowaves.left.and.right")
+                }
+                .padding(.horizontal)
+
+                // Elevation Chart
+                if points.count > 1 {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("海拔剖面（融合高度）")
+                            .font(.headline)
+                        Chart(Array(points.enumerated()), id: \.offset) { idx, pt in
+                            AreaMark(
+                                x: .value("时间", pt.timestamp),
+                                y: .value("海拔(m)", pt.fusedElevation)
+                            )
+                            .foregroundStyle(.orange.opacity(0.25))
+                            LineMark(
+                                x: .value("时间", pt.timestamp),
+                                y: .value("海拔(m)", pt.fusedElevation)
+                            )
+                            .foregroundStyle(.orange)
+                        }
+                        .frame(height: 150)
+                    }
+                    .padding()
+                    .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 16))
+                    .padding(.horizontal)
+
+                    // Lean Angle Chart
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("压弯倾角变化（°）")
+                            .font(.headline)
+                        Chart(Array(points.enumerated()), id: \.offset) { idx, pt in
+                            LineMark(
+                                x: .value("时间", pt.timestamp),
+                                y: .value("倾角(°)", pt.attitude.roll)
+                            )
+                            .foregroundStyle(.cyan)
+                            RuleMark(y: .value("直立", 0))
+                                .foregroundStyle(.white.opacity(0.25))
+                        }
+                        .frame(height: 150)
+                    }
+                    .padding()
+                    .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 16))
+                    .padding(.horizontal)
+                }
+
+                // Export Auto-Calibration Card
+                VStack(alignment: .leading, spacing: 10) {
+                    Toggle("导出前按最长稳定段自动校准", isOn: $useAutoCalibration)
+                        .font(.subheadline.weight(.semibold))
+                    Text(preview.report.summary)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    if let start = preview.report.segmentStart, let end = preview.report.segmentEnd {
+                        Text("参考稳定段：\(start.formatted(date: .omitted, time: .standard)) – \(end.formatted(date: .omitted, time: .standard))")
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(.orange)
+                    }
+
+                    Button {
+                        exportGPX()
+                    } label: {
+                        HStack {
+                            Image(systemName: "square.and.arrow.up")
+                            Text("导出增强版 GPX（Blender 可用）")
+                                .fontWeight(.bold)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 50)
+                        .background(.orange, in: RoundedRectangle(cornerRadius: 14))
+                        .foregroundStyle(.black)
+                    }
+                }
+                .padding()
+                .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 16))
+                .padding(.horizontal)
+            }
+            .padding(.vertical)
+        }
+        .navigationTitle(session.name)
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            useAutoCalibration = motionService.config.autoCalibrateOnExport
+        }
+        .sheet(item: $exportedItem) { item in
+            ShareSheet(items: [item.url])
+        }
+        .alert("导出失败", isPresented: .constant(exportError != nil)) {
+            Button("确定") { exportError = nil }
+        } message: {
+            Text(exportError ?? "")
+        }
+    }
+
+    private func exportGPX() {
+        do {
+            let output = try GPXExporter.exportToTemporaryFile(
+                session: session,
+                autoCalibrate: useAutoCalibration,
+                fallbackReference: motionService.config.isCalibrated ? motionService.config.mountReference : nil
+            )
+            calibrationReport = output.report
+            exportedItem = ExportShareItem(url: output.fileURL)
+        } catch {
+            exportError = error.localizedDescription
+        }
+    }
+}
+
+struct ShareSheet: UIViewControllerRepresentable {
+    let items: [Any]
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
+    }
+
+    func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
+}
