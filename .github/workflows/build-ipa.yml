@@ -25,8 +25,7 @@ jobs:
             -target MotoTrack \
             -configuration Release \
             -sdk iphoneos \
-            -destination 'generic/platform=iOS' \
-            -derivedDataPath build/DerivedData \
+            SYMROOT="$PWD/build/Products" \
             ARCHS=arm64 \
             ONLY_ACTIVE_ARCH=NO \
             CODE_SIGNING_ALLOWED=NO \
@@ -38,7 +37,7 @@ jobs:
         run: |
           rm -rf build/Payload build/MotoTrack.ipa
           mkdir -p build/Payload
-          cp -r build/DerivedData/Build/Products/Release-iphoneos/MotoTrack.app build/Payload/
+          cp -r build/Products/Release-iphoneos/MotoTrack.app build/Payload/
           cd build
           zip -r -q MotoTrack.ipa Payload
           ls -lh MotoTrack.ipa
