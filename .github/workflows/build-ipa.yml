@@ -1,0 +1,51 @@
+name: Build Unsigned iOS IPA
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-ipa:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: |
+          xcodebuild -version
+          xcodebuild -showsdks
+
+      - name: Build MotoTrack.app (unsigned, arm64 device)
+        run: |
+          xcodebuild \
+            -project MotoTrack.xcodeproj \
+            -target MotoTrack \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/DerivedData \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            clean build
+
+      - name: Package MotoTrack.ipa
+        run: |
+          rm -rf build/Payload build/MotoTrack.ipa
+          mkdir -p build/Payload
+          cp -r build/DerivedData/Build/Products/Release-iphoneos/MotoTrack.app build/Payload/
+          cd build
+          zip -r -q MotoTrack.ipa Payload
+          ls -lh MotoTrack.ipa
+
+      - name: Upload MotoTrack.ipa Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MotoTrack-iOS-IPA
+          path: build/MotoTrack.ipa
+          retention-days: 30
