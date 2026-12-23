@@ -270,7 +270,7 @@ struct DashboardView: View {
                         Text("保存")
                             .fontWeight(.bold)
                     }
-                    .frame(width: 110, minHeight: 58)
+                    .frame(width: 110, height: 58)
                     .background(.red, in: RoundedRectangle(cornerRadius: 16))
                     .foregroundStyle(.white)
                 }
