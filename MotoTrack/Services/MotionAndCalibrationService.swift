@@ -180,13 +180,9 @@ final class MotionAndCalibrationService: ObservableObject {
         }
 
         let rawEuler = filteredQ.toEulerDegrees()
-        let refInv = config.mountReference.inverse
-        let relQ = refInv.multiplied(by: filteredQ)
-        let relEuler = relQ.toEulerDegrees()
         let mapped = config.mountOrientation.mapAngles(
-            roll: relEuler.roll,
-            pitch: relEuler.pitch,
-            yaw: relEuler.yaw,
+            reference: config.mountReference,
+            current: filteredQ,
             invertRoll: config.invertRoll
         )
 

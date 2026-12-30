@@ -100,15 +100,11 @@ enum PoseCalibrationEngine {
             summary = "未检测到稳定段，已使用起点姿态作为临时基准"
         }
 
-        let refInv = referenceQuat.inverse
         let calibratedPoints = points.map { point -> TrackPoint in
             var copy = point
-            let relQuat = refInv.multiplied(by: point.attitude.rawQuaternion)
-            let euler = relQuat.toEulerDegrees()
             let mapped = orientation.mapAngles(
-                roll: euler.roll,
-                pitch: euler.pitch,
-                yaw: euler.yaw,
+                reference: referenceQuat,
+                current: point.attitude.rawQuaternion,
                 invertRoll: shouldInvert
             )
             copy.attitude.roll = mapped.lean

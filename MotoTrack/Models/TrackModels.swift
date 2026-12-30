@@ -91,6 +91,21 @@ struct QuaternionData: Codable, Equatable {
         ).normalized
     }
 
+    /// Rotates a 3D vector by this unit quaternion: q * (0, v) * q^-1.
+    func rotate(_ v: (x: Double, y: Double, z: Double)) -> (x: Double, y: Double, z: Double) {
+        let q = normalized
+        // t = 2 * cross(q.xyz, v)
+        let tx = 2.0 * (q.y * v.z - q.z * v.y)
+        let ty = 2.0 * (q.z * v.x - q.x * v.z)
+        let tz = 2.0 * (q.x * v.y - q.y * v.x)
+        // v' = v + q.w * t + cross(q.xyz, t)
+        return (
+            x: v.x + q.w * tx + (q.y * tz - q.z * ty),
+            y: v.y + q.w * ty + (q.z * tx - q.x * tz),
+            z: v.z + q.w * tz + (q.x * ty - q.y * tx)
+        )
+    }
+
     /// Converts unit quaternion to Euler angles (degrees): roll (X), pitch (Y), yaw (Z).
     func toEulerDegrees() -> (roll: Double, pitch: Double, yaw: Double) {
         let q = normalized
@@ -134,25 +149,102 @@ enum MountOrientation: String, Codable, CaseIterable, Identifiable {
         }
     }
 
-    /// Maps device-frame relative Euler angles to motorcycle lean (roll) & pitch (degrees).
-    func mapAngles(roll: Double, pitch: Double, yaw: Double, invertRoll: Bool) -> (lean: Double, pitch: Double, yaw: Double) {
-        var lean: Double
-        var bikePitch: Double
+    /// Projects the world vertical vector into the calibrated motorcycle frame
+    /// so lean (roll) and pitch remain accurate at ANY mount tilt angle (0° flat,
+    /// 45° handlebar tilt, or 90° upright).
+    func mapAngles(
+        reference: QuaternionData,
+        current: QuaternionData,
+        invertRoll: Bool
+    ) -> (lean: Double, pitch: Double, yaw: Double) {
+        let ref = reference.normalized
+        let curr = current.normalized
+        let worldUp: (x: Double, y: Double, z: Double) = (0, 0, 1)
+
+        // Device-frame screen-right and screen-top hints per mounting mode.
+        let rightHint: (x: Double, y: Double, z: Double)
+        let topHint: (x: Double, y: Double, z: Double)
         switch self {
         case .portrait:
-            lean = roll
-            bikePitch = pitch
+            rightHint = (1, 0, 0)
+            topHint = (0, 1, 0)
         case .landscapeLeft:
-            lean = pitch
-            bikePitch = -roll
+            // Device rotated 90° CCW (top edge points left).
+            rightHint = (0, -1, 0)
+            topHint = (1, 0, 0)
         case .landscapeRight:
-            lean = -pitch
-            bikePitch = roll
+            // Device rotated 90° CW (top edge points right).
+            rightHint = (0, 1, 0)
+            topHint = (-1, 0, 0)
         }
+
+        // Upright reference vertical vector expressed in the device frame.
+        let upBike = normalize(ref.inverse.rotate(worldUp))
+
+        // Project rightHint onto the horizontal plane perpendicular to upBike.
+        let rDotU = dot(rightHint, upBike)
+        var rProj = (
+            x: rightHint.x - rDotU * upBike.x,
+            y: rightHint.y - rDotU * upBike.y,
+            z: rightHint.z - rDotU * upBike.z
+        )
+        if length(rProj) < 1e-4 {
+            // Degenerate fallback if rightHint is nearly parallel to gravity.
+            rProj = cross(topHint, upBike)
+        }
+        let rightBike = normalize(rProj)
+
+        // Right-handed motorcycle forward axis (pointing away from rider).
+        // Flat portrait: up=(0,0,1), right=(1,0,0) -> fwd=(0,1,0) (+Y top).
+        // Vertical portrait: up=(0,1,0), right=(1,0,0) -> fwd=(0,0,-1) (-Z into screen).
+        let forwardBike = normalize(cross(upBike, rightBike))
+
+        // Current world vertical vector expressed in the device frame.
+        let upCurr = normalize(curr.inverse.rotate(worldUp))
+
+        let upComp = dot(upCurr, upBike)
+        let rightComp = dot(upCurr, rightBike)
+        let fwdComp = dot(upCurr, forwardBike)
+
+        let radToDeg = 180.0 / .pi
+        // Leaning right drops right handlebar -> world-up shifts toward -rightBike.
+        var lean = atan2(-rightComp, upComp) * radToDeg
+        // Nose-up rotates +forward upward -> world-up shifts toward +forwardBike.
+        let bikePitch = atan2(fwdComp, upComp) * radToDeg
+
+        // Horizontal heading delta of bike forward axis relative to reference pose.
+        let fwdWorldRef = ref.rotate(forwardBike)
+        let fwdWorldCurr = curr.rotate(forwardBike)
+        var yaw = (atan2(fwdWorldCurr.y, fwdWorldCurr.x) - atan2(fwdWorldRef.y, fwdWorldRef.x)) * radToDeg
+        if yaw > 180.0 { yaw -= 360.0 }
+        if yaw < -180.0 { yaw += 360.0 }
+
         if invertRoll {
             lean = -lean
         }
         return (lean, bikePitch, yaw)
+    }
+
+    private func dot(_ a: (x: Double, y: Double, z: Double), _ b: (x: Double, y: Double, z: Double)) -> Double {
+        a.x * b.x + a.y * b.y + a.z * b.z
+    }
+
+    private func cross(_ a: (x: Double, y: Double, z: Double), _ b: (x: Double, y: Double, z: Double)) -> (x: Double, y: Double, z: Double) {
+        (
+            x: a.y * b.z - a.z * b.y,
+            y: a.z * b.x - a.x * b.z,
+            z: a.x * b.y - a.y * b.x
+        )
+    }
+
+    private func length(_ v: (x: Double, y: Double, z: Double)) -> Double {
+        sqrt(v.x * v.x + v.y * v.y + v.z * v.z)
+    }
+
+    private func normalize(_ v: (x: Double, y: Double, z: Double)) -> (x: Double, y: Double, z: Double) {
+        let len = length(v)
+        guard len > 1e-9 else { return (0, 0, 1) }
+        return (v.x / len, v.y / len, v.z / len)
     }
 }
 
