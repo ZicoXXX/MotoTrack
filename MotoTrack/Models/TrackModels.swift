@@ -424,10 +424,15 @@ struct TrackSession: Codable, Identifiable, Equatable {
     var totalElevationGain: Double {
         guard points.count > 1 else { return 0 }
         var gain = 0.0
+        var anchor = points[0].fusedElevation
         for i in 1..<points.count {
-            let diff = points[i].fusedElevation - points[i - 1].fusedElevation
-            if diff > 0.5 && diff < 50 {
+            let curr = points[i].fusedElevation
+            let diff = curr - anchor
+            if diff >= 1.0 && diff < 50 {
                 gain += diff
+                anchor = curr
+            } else if diff <= -1.0 {
+                anchor = curr
             }
         }
         return gain

@@ -39,6 +39,7 @@ final class MotionAndCalibrationService: ObservableObject {
     private let configKey = "mototrack.calibration.config.v1"
 
     private var smoothedRawQuat: QuaternionData?
+    private var mainThreadRawQuat: QuaternionData = .identity
     private var calibrationSamples: [QuaternionData] = []
     private var calibrationStartTime: Date?
     private let calibrationDuration: TimeInterval = 2.0
@@ -112,8 +113,11 @@ final class MotionAndCalibrationService: ObservableObject {
 
     /// Starts a 2-second upright averaging calibration for the live dashboard gauge.
     func startManualCalibration() {
-        calibrationSamples.removeAll()
-        calibrationStartTime = Date()
+        motionQueue.addOperation { [weak self] in
+            guard let self else { return }
+            self.calibrationSamples.removeAll()
+            self.calibrationStartTime = Date()
+        }
         DispatchQueue.main.async {
             self.isManualCalibrating = true
             self.calibrationProgress = 0
@@ -135,7 +139,7 @@ final class MotionAndCalibrationService: ObservableObject {
             rawRoll: rawRoll,
             rawPitch: rawPitch,
             rawYaw: rawYaw,
-            rawQuaternion: smoothedRawQuat ?? .identity,
+            rawQuaternion: mainThreadRawQuat,
             gLat: gLat,
             gLon: gLon,
             gyroRateDegPerSec: gyroRateDegPerSec
@@ -199,6 +203,7 @@ final class MotionAndCalibrationService: ObservableObject {
         )
 
         DispatchQueue.main.async {
+            self.mainThreadRawQuat = filteredQ
             self.rawRoll = rawEuler.roll
             self.rawPitch = rawEuler.pitch
             self.rawYaw = rawEuler.yaw

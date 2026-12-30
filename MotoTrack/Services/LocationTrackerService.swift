@@ -35,6 +35,9 @@ final class LocationTrackerService: NSObject, ObservableObject, CLLocationManage
     private var lastSampleTime: Date?
     private var lastBaroRelAlt: Double?
     private var fusedBaseElevation: Double?
+    private var elevationGainAnchor: Double?
+    private var pauseStartedAt: Date?
+    private var accumulatedPausedSeconds: TimeInterval = 0
     private var timer: Timer?
 
     override init() {
@@ -96,8 +99,11 @@ final class LocationTrackerService: NSObject, ObservableObject, CLLocationManage
         motionService?.resetBarometerBaseline()
 
         fusedBaseElevation = latestLocation?.altitude
+        elevationGainAnchor = latestLocation?.altitude
         lastBaroRelAlt = nil
         lastSampleTime = nil
+        pauseStartedAt = nil
+        accumulatedPausedSeconds = 0
         elapsedSeconds = 0
         liveDistanceMeters = 0
         liveElevationGain = 0
@@ -112,12 +118,17 @@ final class LocationTrackerService: NSObject, ObservableObject, CLLocationManage
     func pauseRecording() {
         guard recordingState == .recording else { return }
         recordingState = .paused
+        pauseStartedAt = Date()
         timer?.invalidate()
         timer = nil
     }
 
     func resumeRecording() {
         guard recordingState == .paused else { return }
+        if let pausedAt = pauseStartedAt {
+            accumulatedPausedSeconds += max(0, Date().timeIntervalSince(pausedAt))
+            pauseStartedAt = nil
+        }
         recordingState = .recording
         startElapsedTimer()
     }
@@ -154,7 +165,7 @@ final class LocationTrackerService: NSObject, ObservableObject, CLLocationManage
         timer?.invalidate()
         timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
             guard let self, let start = self.activeSession?.startTime else { return }
-            self.elapsedSeconds = Date().timeIntervalSince(start)
+            self.elapsedSeconds = max(0, Date().timeIntervalSince(start) - self.accumulatedPausedSeconds)
         }
     }
 
@@ -253,10 +264,17 @@ final class LocationTrackerService: NSObject, ObservableObject, CLLocationManage
             if d < 500 {
                 liveDistanceMeters += d
             }
-            let altDiff = fused - prev.fusedElevation
-            if altDiff > 0.5 && altDiff < 50 {
-                liveElevationGain += altDiff
+        }
+        if let anchor = elevationGainAnchor {
+            let delta = fused - anchor
+            if delta >= 1.0 && delta < 50 {
+                liveElevationGain += delta
+                elevationGainAnchor = fused
+            } else if delta <= -1.0 {
+                elevationGainAnchor = fused
             }
+        } else {
+            elevationGainAnchor = fused
         }
 
         session.points.append(point)

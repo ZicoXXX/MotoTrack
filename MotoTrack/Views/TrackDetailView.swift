@@ -7,6 +7,8 @@ struct TrackDetailView: View {
     @EnvironmentObject private var motionService: MotionAndCalibrationService
 
     @State private var useAutoCalibration = true
+    @State private var cachedPreview: PoseCalibrationEngine.CalibratedSessionResult?
+    @State private var showPosterSheet = false
     @State private var exportedItem: ExportShareItem?
     @State private var calibrationReport: AutoCalibrationReport?
     @State private var exportError: String?
@@ -17,13 +19,31 @@ struct TrackDetailView: View {
     }
 
     private var previewResult: PoseCalibrationEngine.CalibratedSessionResult {
+        if let cachedPreview {
+            return cachedPreview
+        }
+        return PoseCalibrationEngine.CalibratedSessionResult(
+            calibratedPoints: session.points,
+            report: AutoCalibrationReport(
+                method: "live_calibration_as_recorded",
+                referenceQuaternion: motionService.config.mountReference,
+                segmentStart: nil,
+                segmentEnd: nil,
+                segmentDuration: 0,
+                sampleCount: 0,
+                summary: "使用骑行时记录的实时校准值"
+            )
+        )
+    }
+
+    private func recomputePreview() {
         if useAutoCalibration {
-            return PoseCalibrationEngine.calibrateForExport(
+            cachedPreview = PoseCalibrationEngine.calibrateForExport(
                 session: session,
                 fallbackReference: motionService.config.isCalibrated ? motionService.config.mountReference : nil
             )
         } else {
-            return PoseCalibrationEngine.CalibratedSessionResult(
+            cachedPreview = PoseCalibrationEngine.CalibratedSessionResult(
                 calibratedPoints: session.points,
                 report: AutoCalibrationReport(
                     method: "live_calibration_as_recorded",
@@ -127,6 +147,19 @@ struct TrackDetailView: View {
                     }
 
                     Button {
+                        showPosterSheet = true
+                    } label: {
+                        HStack {
+                            Image(systemName: "photo.artframe")
+                            Text("生成骑行人格海报（9:16 晒圈图）")
+                                .fontWeight(.bold)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 50)
+                        .background(Color.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 14))
+                        .foregroundStyle(.white)
+                    }
+
+                    Button {
                         exportGPX()
                     } label: {
                         HStack {
@@ -149,6 +182,13 @@ struct TrackDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             useAutoCalibration = motionService.config.autoCalibrateOnExport
+            recomputePreview()
+        }
+        .onChange(of: useAutoCalibration) { _, _ in
+            recomputePreview()
+        }
+        .sheet(isPresented: $showPosterSheet) {
+            RidePosterPreviewSheet(session: session, points: points)
         }
         .sheet(item: $exportedItem) { item in
             ShareSheet(items: [item.url])

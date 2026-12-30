@@ -19,6 +19,17 @@
 		AA00000A0000000000000001 /* CalibrationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000A0000000000000001 /* CalibrationView.swift */; };
 		AA00000B0000000000000001 /* HistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000B0000000000000001 /* HistoryView.swift */; };
 		AA00000C0000000000000001 /* TrackDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000C0000000000000001 /* TrackDetailView.swift */; };
+		AA00000E0000000000000001 /* RidePosterView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000E0000000000000001 /* RidePosterView.swift */; };
+		AA0000100000000000000001 /* afternoon.jpg in Resources */ = {isa = PBXBuildFile; fileRef = BB0000100000000000000001 /* afternoon.jpg */; };
+		AA0000110000000000000001 /* city.jpg in Resources */ = {isa = PBXBuildFile; fileRef = BB0000110000000000000001 /* city.jpg */; };
+		AA0000120000000000000001 /* coast.jpg in Resources */ = {isa = PBXBuildFile; fileRef = BB0000120000000000000001 /* coast.jpg */; };
+		AA0000130000000000000001 /* dawn.jpg in Resources */ = {isa = PBXBuildFile; fileRef = BB0000130000000000000001 /* dawn.jpg */; };
+		AA0000140000000000000001 /* midnight.jpg in Resources */ = {isa = PBXBuildFile; fileRef = BB0000140000000000000001 /* midnight.jpg */; };
+		AA0000150000000000000001 /* morning.jpg in Resources */ = {isa = PBXBuildFile; fileRef = BB0000150000000000000001 /* morning.jpg */; };
+		AA0000160000000000000001 /* mountain_dusk.jpg in Resources */ = {isa = PBXBuildFile; fileRef = BB0000160000000000000001 /* mountain_dusk.jpg */; };
+		AA0000170000000000000001 /* night.jpg in Resources */ = {isa = PBXBuildFile; fileRef = BB0000170000000000000001 /* night.jpg */; };
+		AA0000180000000000000001 /* noon.jpg in Resources */ = {isa = PBXBuildFile; fileRef = BB0000180000000000000001 /* noon.jpg */; };
+		AA0000190000000000000001 /* sunset.jpg in Resources */ = {isa = PBXBuildFile; fileRef = BB0000190000000000000001 /* sunset.jpg */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -36,6 +47,17 @@
 		BB00000B0000000000000001 /* HistoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryView.swift; sourceTree = "<group>"; };
 		BB00000C0000000000000001 /* TrackDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackDetailView.swift; sourceTree = "<group>"; };
 		BB00000D0000000000000001 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		BB00000E0000000000000001 /* RidePosterView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RidePosterView.swift; sourceTree = "<group>"; };
+		BB0000100000000000000001 /* afternoon.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = afternoon.jpg; sourceTree = "<group>"; };
+		BB0000110000000000000001 /* city.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = city.jpg; sourceTree = "<group>"; };
+		BB0000120000000000000001 /* coast.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = coast.jpg; sourceTree = "<group>"; };
+		BB0000130000000000000001 /* dawn.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = dawn.jpg; sourceTree = "<group>"; };
+		BB0000140000000000000001 /* midnight.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = midnight.jpg; sourceTree = "<group>"; };
+		BB0000150000000000000001 /* morning.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = morning.jpg; sourceTree = "<group>"; };
+		BB0000160000000000000001 /* mountain_dusk.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = mountain_dusk.jpg; sourceTree = "<group>"; };
+		BB0000170000000000000001 /* night.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = night.jpg; sourceTree = "<group>"; };
+		BB0000180000000000000001 /* noon.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = noon.jpg; sourceTree = "<group>"; };
+		BB0000190000000000000001 /* sunset.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = sunset.jpg; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -65,6 +87,7 @@
 				DD0000030000000000000001 /* Models */,
 				DD0000040000000000000001 /* Services */,
 				DD0000050000000000000001 /* Views */,
+				DD0000060000000000000001 /* Backgrounds */,
 			);
 			path = MotoTrack;
 			sourceTree = "<group>";
@@ -105,8 +128,26 @@
 				BB00000A0000000000000001 /* CalibrationView.swift */,
 				BB00000B0000000000000001 /* HistoryView.swift */,
 				BB00000C0000000000000001 /* TrackDetailView.swift */,
+				BB00000E0000000000000001 /* RidePosterView.swift */,
 			);
 			path = Views;
+			sourceTree = "<group>";
+		};
+		DD0000060000000000000001 /* Backgrounds */ = {
+			isa = PBXGroup;
+			children = (
+				BB0000100000000000000001 /* afternoon.jpg */,
+				BB0000110000000000000001 /* city.jpg */,
+				BB0000120000000000000001 /* coast.jpg */,
+				BB0000130000000000000001 /* dawn.jpg */,
+				BB0000140000000000000001 /* midnight.jpg */,
+				BB0000150000000000000001 /* morning.jpg */,
+				BB0000160000000000000001 /* mountain_dusk.jpg */,
+				BB0000170000000000000001 /* night.jpg */,
+				BB0000180000000000000001 /* noon.jpg */,
+				BB0000190000000000000001 /* sunset.jpg */,
+			);
+			path = Backgrounds;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -168,6 +209,16 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				AA0000100000000000000001 /* afternoon.jpg in Resources */,
+				AA0000110000000000000001 /* city.jpg in Resources */,
+				AA0000120000000000000001 /* coast.jpg in Resources */,
+				AA0000130000000000000001 /* dawn.jpg in Resources */,
+				AA0000140000000000000001 /* midnight.jpg in Resources */,
+				AA0000150000000000000001 /* morning.jpg in Resources */,
+				AA0000160000000000000001 /* mountain_dusk.jpg in Resources */,
+				AA0000170000000000000001 /* night.jpg in Resources */,
+				AA0000180000000000000001 /* noon.jpg in Resources */,
+				AA0000190000000000000001 /* sunset.jpg in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -190,6 +241,7 @@
 				AA00000A0000000000000001 /* CalibrationView.swift in Sources */,
 				AA00000B0000000000000001 /* HistoryView.swift in Sources */,
 				AA00000C0000000000000001 /* TrackDetailView.swift in Sources */,
+				AA00000E0000000000000001 /* RidePosterView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

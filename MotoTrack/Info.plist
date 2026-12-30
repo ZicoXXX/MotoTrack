@@ -28,6 +28,8 @@
 	<string>用于在锁屏或后台骑行时持续记录 GPS 轨迹、高度与姿态数据。</string>
 	<key>NSMotionUsageDescription</key>
 	<string>用于读取气压计相对高度和手机姿态传感器，记录摩托车压弯倾角并执行自动校准。</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>用于将生成的 9:16 骑行人格海报保存到系统相册。</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>location</string>
