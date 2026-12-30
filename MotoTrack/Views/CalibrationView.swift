@@ -1,11 +1,59 @@
 import SwiftUI
+import PhotosUI
 
 struct CalibrationView: View {
     @EnvironmentObject private var motionService: MotionAndCalibrationService
 
+    @AppStorage("mototrack.rider.name") private var riderName: String = ""
+    @State private var selectedPhotoItem: PhotosPickerItem?
+    @State private var avatarImage: UIImage?
+
+    private static var avatarURL: URL {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("rider_avatar.jpg")
+    }
+
     var body: some View {
         NavigationStack {
             Form {
+                Section("骑手档案（用于海报签名）") {
+                    HStack(spacing: 14) {
+                        PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
+                            Group {
+                                if let avatarImage {
+                                    Image(uiImage: avatarImage)
+                                        .resizable()
+                                        .scaledToFill()
+                                } else {
+                                    ZStack {
+                                        Circle()
+                                            .fill(Color.orange.opacity(0.85))
+                                        Text(riderName.trimmingCharacters(in: .whitespacesAndNewlines).first.map { String($0).uppercased() } ?? "M")
+                                            .font(.title2.weight(.bold))
+                                            .foregroundStyle(.black)
+                                    }
+                                }
+                            }
+                            .frame(width: 56, height: 56)
+                            .clipShape(Circle())
+                            .overlay(Circle().stroke(Color.white.opacity(0.25), lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
+
+                        VStack(alignment: .leading, spacing: 4) {
+                            TextField("输入骑手昵称", text: $riderName)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                            Text(riderName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                 ? "轻点左侧头像选择照片"
+                                 : "海报签名：\(riderName.trimmingCharacters(in: .whitespacesAndNewlines))的骑行记忆")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+
                 Section("实时姿态预览") {
                     VStack(spacing: 12) {
                         HStack {
@@ -121,6 +169,25 @@ struct CalibrationView: View {
                 }
             }
             .navigationTitle("姿态与校准")
+            .onAppear {
+                if let data = try? Data(contentsOf: Self.avatarURL),
+                   let img = UIImage(data: data) {
+                    avatarImage = img
+                }
+            }
+            .onChange(of: selectedPhotoItem) { newItem in
+                guard let newItem else { return }
+                Task {
+                    if let data = try? await newItem.loadTransferable(type: Data.self),
+                       let img = UIImage(data: data),
+                       let jpeg = img.jpegData(compressionQuality: 0.82) {
+                        try? jpeg.write(to: Self.avatarURL, options: .atomic)
+                        await MainActor.run {
+                            avatarImage = UIImage(data: jpeg)
+                        }
+                    }
+                }
+            }
         }
     }
 }
