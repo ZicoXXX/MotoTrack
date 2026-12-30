@@ -78,7 +78,7 @@ struct TrackDetailView: View {
                     Map {
                         if points.count > 1 {
                             if routeColorMode == .solid {
-                                MapPolyline(coordinates: points.map(\.coordinate))
+                                MapPolyline(coordinates: points.map { CoordinateTransform.wgs84ToGCJ02($0.coordinate) })
                                     .stroke(.orange, lineWidth: 4)
                             } else {
                                 ForEach(heatmapSegments(for: points, mode: routeColorMode)) { seg in
@@ -88,7 +88,7 @@ struct TrackDetailView: View {
                             }
                         }
                         ForEach(session.waypoints) { wp in
-                            Marker(wp.label, coordinate: CLLocationCoordinate2D(latitude: wp.latitude, longitude: wp.longitude))
+                            Marker(wp.label, coordinate: CoordinateTransform.wgs84ToGCJ02(CLLocationCoordinate2D(latitude: wp.latitude, longitude: wp.longitude)))
                                 .tint(.cyan)
                         }
                     }
@@ -250,7 +250,7 @@ struct TrackDetailView: View {
             recomputePreview()
         }
         .sheet(isPresented: $showPosterSheet) {
-            RidePosterPreviewSheet(session: session, points: points)
+            RidePosterPreviewSheet(session: session, points: points, routeColorMode: routeColorMode)
         }
         .sheet(item: $exportedItem) { item in
             ShareSheet(items: [item.url])
@@ -295,7 +295,7 @@ struct TrackDetailView: View {
             } else {
                 color = .red
             }
-            segments.append(RouteSegment(id: idx, coords: slice.map(\.coordinate), color: color))
+            segments.append(RouteSegment(id: idx, coords: slice.map { CoordinateTransform.wgs84ToGCJ02($0.coordinate) }, color: color))
             idx += 1
             i = end
         }

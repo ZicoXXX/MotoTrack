@@ -310,6 +310,7 @@ struct RidePosterCanvas: View {
     let avatarImage: UIImage?
     let backgroundImage: UIImage?
     var isCustomBackground: Bool = false
+    var routeColorMode: TrackDetailView.RouteColorMode = .solid
 
     private var summary: RiderPersonaSummary {
         RiderPersonaSummary.analyze(session: session, points: points)
@@ -392,49 +393,56 @@ struct RidePosterCanvas: View {
                 }
                 .padding(.top, 4)
 
-                // Glowing gold GPX route path (unobstructed between header & keyword)
-                RouteSilhouetteView(points: points.isEmpty ? session.points : points)
-                    .frame(width: 210, height: 108)
-                    .padding(.top, 10)
+                // Glowing GPX route path matching user's selected color mode
+                RouteSilhouetteView(points: points.isEmpty ? session.points : points, colorMode: routeColorMode)
+                    .frame(width: 206, height: 96)
+                    .padding(.top, 8)
 
                 // Giant Chinese keyword
                 Text(info.keyword)
-                    .font(.system(size: 76, weight: .bold, design: .serif))
+                    .font(.system(size: 72, weight: .bold, design: .serif))
                     .foregroundStyle(.white)
                     .shadow(color: Color(red: 1.0, green: 0.78, blue: 0.56).opacity(0.45), radius: 14)
-                    .padding(.top, 2)
+                    .padding(.top, 0)
 
                 // Corner count
                 Text("\(info.cornerCount) 个弯 · \(info.leanSeconds) 秒压弯")
-                    .font(.system(size: 13.5, weight: .bold))
+                    .font(.system(size: 13, weight: .bold))
                     .foregroundStyle(.white.opacity(0.96))
-                    .padding(.top, 4)
+                    .padding(.top, 2)
 
-                // 3 Persona-emphasized hero metrics
+                // 3 Persona-emphasized hero metrics (equal bold weight)
                 HStack(spacing: 0) {
                     ForEach(Array(info.heroMetrics.enumerated()), id: \.offset) { _, item in
                         VStack(spacing: 2) {
                             Text(item.label)
-                                .font(.system(size: 7.5))
-                                .foregroundStyle(Color(red: 1.0, green: 0.78, blue: 0.54).opacity(0.92))
+                                .font(.system(size: 8.5, weight: .medium))
+                                .foregroundStyle(Color(red: 1.0, green: 0.80, blue: 0.54).opacity(0.95))
                             Text(item.value)
-                                .font(.system(size: 15, weight: .bold).monospacedDigit())
+                                .font(.system(size: 16, weight: .bold).monospacedDigit())
                                 .foregroundStyle(.white)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
                         }
                         .frame(maxWidth: .infinity)
                     }
                 }
+                .padding(.horizontal, 18)
+                .padding(.vertical, 8)
+                .background(Color.black.opacity(0.28), in: RoundedRectangle(cornerRadius: 12))
                 .padding(.horizontal, 26)
-                .padding(.top, 12)
+                .padding(.top, 8)
 
-                // Understated complete telemetry line
+                // Secondary metrics promoted to equal crisp readability
                 Text(info.subMetrics)
-                    .font(.system(size: 6.8).monospacedDigit())
-                    .foregroundStyle(.white.opacity(0.66))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
-                    .padding(.horizontal, 18)
-                    .padding(.top, 5)
+                    .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(.white.opacity(0.92))
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
+                    .shadow(color: .black.opacity(0.55), radius: 3, y: 1)
+                    .padding(.horizontal, 22)
+                    .padding(.top, 6)
 
                 // Weather & riding bias tags
                 if !info.tags.isEmpty {
@@ -513,11 +521,11 @@ struct RidePosterCanvas: View {
                     }
                 }
                 .padding(.horizontal, 18)
-                .padding(.vertical, 16)
+                .padding(.vertical, 13)
                 .background(Color.black.opacity(0.32), in: RoundedRectangle(cornerRadius: 14))
                 .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.white.opacity(0.2), lineWidth: 0.7))
                 .padding(.horizontal, 28)
-                .padding(.top, 14)
+                .padding(.top, 10)
 
                 Spacer(minLength: 8)
 
@@ -559,6 +567,7 @@ struct RidePosterCanvas: View {
 
 struct RouteSilhouetteView: View {
     let points: [TrackPoint]
+    var colorMode: TrackDetailView.RouteColorMode = .solid
 
     var body: some View {
         GeometryReader { geo in
@@ -581,17 +590,37 @@ struct RouteSilhouetteView: View {
                     CGPoint(x: ox + (x - minX) * scale, y: oy + (maxY - y) * scale)
                 }
 
-                ZStack {
-                    Path { path in
-                        path.addLines(mapped)
-                    }
-                    .stroke(Color(red: 1.0, green: 0.72, blue: 0.18).opacity(0.45), style: StrokeStyle(lineWidth: 6, lineCap: .round, lineJoin: .round))
-                    .blur(radius: 4)
+                let maxSpd = max(10.0, points.map(\.speedKmh).max() ?? 10.0)
+                let strideStep = max(1, (points.count - 1) / 80)
 
-                    Path { path in
-                        path.addLines(mapped)
+                ZStack {
+                    if colorMode == .solid {
+                        Path { path in
+                            path.addLines(mapped)
+                        }
+                        .stroke(Color(red: 1.0, green: 0.72, blue: 0.18).opacity(0.45), style: StrokeStyle(lineWidth: 6, lineCap: .round, lineJoin: .round))
+                        .blur(radius: 4)
+
+                        Path { path in
+                            path.addLines(mapped)
+                        }
+                        .stroke(Color(red: 1.0, green: 0.80, blue: 0.25), style: StrokeStyle(lineWidth: 2.6, lineCap: .round, lineJoin: .round))
+                    } else {
+                        let segs = buildSegments(mapped: mapped, maxSpd: maxSpd, strideStep: strideStep)
+                        ForEach(segs) { seg in
+                            Path { path in
+                                path.addLines(seg.cgPoints)
+                            }
+                            .stroke(seg.color.opacity(0.42), style: StrokeStyle(lineWidth: 5.5, lineCap: .round, lineJoin: .round))
+                            .blur(radius: 3)
+                        }
+                        ForEach(segs) { seg in
+                            Path { path in
+                                path.addLines(seg.cgPoints)
+                            }
+                            .stroke(seg.color, style: StrokeStyle(lineWidth: 2.8, lineCap: .round, lineJoin: .round))
+                        }
                     }
-                    .stroke(Color(red: 1.0, green: 0.80, blue: 0.25), style: StrokeStyle(lineWidth: 2.6, lineCap: .round, lineJoin: .round))
 
                     if let first = mapped.first {
                         Circle()
@@ -603,6 +632,36 @@ struct RouteSilhouetteView: View {
             }
         }
     }
+
+    private struct StyledSegment: Identifiable {
+        let id: Int
+        let cgPoints: [CGPoint]
+        let color: Color
+    }
+
+    private func buildSegments(mapped: [CGPoint], maxSpd: Double, strideStep: Int) -> [StyledSegment] {
+        var result: [StyledSegment] = []
+        var idx = 0
+        var i = 0
+        while i < points.count - 1 {
+            let end = min(points.count - 1, i + strideStep)
+            let slicePts = points[i...end]
+            let sliceCoords = Array(mapped[i...end])
+            let t: Double
+            if colorMode == .lean {
+                let peakLean = slicePts.map { abs($0.attitude.roll) }.max() ?? 0
+                t = min(1.0, peakLean / 35.0)
+            } else {
+                let avgSpd = slicePts.map(\.speedKmh).reduce(0, +) / Double(slicePts.count)
+                t = min(1.0, avgSpd / maxSpd)
+            }
+            let color: Color = t < 0.35 ? .cyan : (t < 0.70 ? .orange : .red)
+            result.append(StyledSegment(id: idx, cgPoints: sliceCoords, color: color))
+            idx += 1
+            i = end
+        }
+        return result
+    }
 }
 
 /// Interactive preview sheet allowing preset/photo background switching,
@@ -610,6 +669,7 @@ struct RouteSilhouetteView: View {
 struct RidePosterPreviewSheet: View {
     let session: TrackSession
     let points: [TrackPoint]
+    var routeColorMode: TrackDetailView.RouteColorMode = .solid
 
     @Environment(\.dismiss) private var dismiss
     @AppStorage("mototrack.rider.name") private var riderName: String = ""
@@ -654,7 +714,8 @@ struct RidePosterPreviewSheet: View {
                         riderName: riderName,
                         avatarImage: avatarImage,
                         backgroundImage: activeBackgroundImage,
-                        isCustomBackground: customBgImage != nil
+                        isCustomBackground: customBgImage != nil,
+                        routeColorMode: routeColorMode
                     )
                     .scaleEffect(0.80)
                     .frame(width: 360 * 0.80, height: 640 * 0.80)
@@ -767,7 +828,8 @@ struct RidePosterPreviewSheet: View {
             riderName: riderName,
             avatarImage: avatarImage,
             backgroundImage: activeBackgroundImage,
-            isCustomBackground: customBgImage != nil
+            isCustomBackground: customBgImage != nil,
+            routeColorMode: routeColorMode
         )
         let renderer = ImageRenderer(content: canvas)
         renderer.scale = 3.0 // 360x640 -> 1080x1920 crisp PNG
