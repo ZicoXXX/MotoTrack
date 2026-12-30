@@ -149,21 +149,17 @@ enum MountOrientation: String, Codable, CaseIterable, Identifiable {
         }
     }
 
-    /// Projects the world vertical vector into the calibrated motorcycle frame
-    /// so lean (roll) and pitch remain accurate at ANY mount tilt angle (0° flat,
-    /// 45° handlebar tilt, or 90° upright).
-    func mapAngles(
-        reference: QuaternionData,
-        current: QuaternionData,
-        invertRoll: Bool
-    ) -> (lean: Double, pitch: Double, yaw: Double) {
+    typealias Vec3 = (x: Double, y: Double, z: Double)
+
+    /// Computes the orthonormal motorcycle frame (right, forward, up) expressed
+    /// in device coordinates for the given upright calibration quaternion.
+    func bikeBasis(reference: QuaternionData) -> (right: Vec3, forward: Vec3, up: Vec3) {
         let ref = reference.normalized
-        let curr = current.normalized
-        let worldUp: (x: Double, y: Double, z: Double) = (0, 0, 1)
+        let worldUp: Vec3 = (0, 0, 1)
 
         // Device-frame screen-right and screen-top hints per mounting mode.
-        let rightHint: (x: Double, y: Double, z: Double)
-        let topHint: (x: Double, y: Double, z: Double)
+        let rightHint: Vec3
+        let topHint: Vec3
         switch self {
         case .portrait:
             rightHint = (1, 0, 0)
@@ -183,7 +179,7 @@ enum MountOrientation: String, Codable, CaseIterable, Identifiable {
 
         // Project rightHint onto the horizontal plane perpendicular to upBike.
         let rDotU = dot(rightHint, upBike)
-        var rProj = (
+        var rProj: Vec3 = (
             x: rightHint.x - rDotU * upBike.x,
             y: rightHint.y - rDotU * upBike.y,
             z: rightHint.z - rDotU * upBike.z
@@ -198,13 +194,28 @@ enum MountOrientation: String, Codable, CaseIterable, Identifiable {
         // Flat portrait: up=(0,0,1), right=(1,0,0) -> fwd=(0,1,0) (+Y top).
         // Vertical portrait: up=(0,1,0), right=(1,0,0) -> fwd=(0,0,-1) (-Z into screen).
         let forwardBike = normalize(cross(upBike, rightBike))
+        return (rightBike, forwardBike, upBike)
+    }
+
+    /// Projects the world vertical vector into the calibrated motorcycle frame
+    /// so lean (roll) and pitch remain accurate at ANY mount tilt angle (0° flat,
+    /// 45° handlebar tilt, or 90° upright).
+    func mapAngles(
+        reference: QuaternionData,
+        current: QuaternionData,
+        invertRoll: Bool
+    ) -> (lean: Double, pitch: Double, yaw: Double) {
+        let ref = reference.normalized
+        let curr = current.normalized
+        let worldUp: Vec3 = (0, 0, 1)
+        let basis = bikeBasis(reference: ref)
 
         // Current world vertical vector expressed in the device frame.
         let upCurr = normalize(curr.inverse.rotate(worldUp))
 
-        let upComp = dot(upCurr, upBike)
-        let rightComp = dot(upCurr, rightBike)
-        let fwdComp = dot(upCurr, forwardBike)
+        let upComp = dot(upCurr, basis.up)
+        let rightComp = dot(upCurr, basis.right)
+        let fwdComp = dot(upCurr, basis.forward)
 
         let radToDeg = 180.0 / .pi
         // Leaning right drops right handlebar -> world-up shifts toward -rightBike.
@@ -213,8 +224,8 @@ enum MountOrientation: String, Codable, CaseIterable, Identifiable {
         let bikePitch = atan2(fwdComp, upComp) * radToDeg
 
         // Horizontal heading delta of bike forward axis relative to reference pose.
-        let fwdWorldRef = ref.rotate(forwardBike)
-        let fwdWorldCurr = curr.rotate(forwardBike)
+        let fwdWorldRef = ref.rotate(basis.forward)
+        let fwdWorldCurr = curr.rotate(basis.forward)
         var yaw = (atan2(fwdWorldCurr.y, fwdWorldCurr.x) - atan2(fwdWorldRef.y, fwdWorldRef.x)) * radToDeg
         if yaw > 180.0 { yaw -= 360.0 }
         if yaw < -180.0 { yaw += 360.0 }
@@ -223,6 +234,23 @@ enum MountOrientation: String, Codable, CaseIterable, Identifiable {
             lean = -lean
         }
         return (lean, bikePitch, yaw)
+    }
+
+    /// Projects CoreMotion linear user acceleration (in G, device frame)
+    /// into the calibrated motorcycle frame: lateral (right +), longitudinal (accel +), vertical (up +).
+    func projectAcceleration(
+        reference: QuaternionData,
+        userAccel: Vec3,
+        invertRoll: Bool
+    ) -> (gLat: Double, gLon: Double, gVert: Double) {
+        let basis = bikeBasis(reference: reference)
+        var gLat = dot(userAccel, basis.right)
+        let gLon = dot(userAccel, basis.forward)
+        let gVert = dot(userAccel, basis.up)
+        if invertRoll {
+            gLat = -gLat
+        }
+        return (gLat, gLon, gVert)
     }
 
     private func dot(_ a: (x: Double, y: Double, z: Double), _ b: (x: Double, y: Double, z: Double)) -> Double {

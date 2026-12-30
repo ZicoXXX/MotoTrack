@@ -132,7 +132,20 @@ struct DashboardView: View {
             }
             .padding(.horizontal)
 
-            Spacer()
+            // Live G-Meter Card (tap to reset peaks)
+            GMeterCard(
+                gLat: motionService.gLat,
+                gLon: motionService.gLon,
+                peakLat: motionService.peakGLat,
+                peakAccel: motionService.peakGLonAccel,
+                peakBrake: motionService.peakGLonBrake
+            )
+            .padding(.horizontal)
+            .onTapGesture {
+                motionService.resetPeaks()
+            }
+
+            Spacer(minLength: 4)
 
             // Quick Actions
             controlsBar
@@ -399,5 +412,89 @@ struct MetricTile: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(10)
         .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
+    }
+}
+
+struct GMeterCard: View {
+    let gLat: Double
+    let gLon: Double
+    let peakLat: Double
+    let peakAccel: Double
+    let peakBrake: Double
+
+    private let maxG: Double = 1.0
+    private let dialSize: CGFloat = 68
+
+    var body: some View {
+        HStack(spacing: 14) {
+            ZStack {
+                Circle()
+                    .stroke(Color.white.opacity(0.16), lineWidth: 1.5)
+                    .frame(width: dialSize, height: dialSize)
+                Circle()
+                    .stroke(Color.white.opacity(0.10), lineWidth: 1)
+                    .frame(width: dialSize * 0.5, height: dialSize * 0.5)
+                Rectangle()
+                    .fill(Color.white.opacity(0.14))
+                    .frame(width: dialSize, height: 1)
+                Rectangle()
+                    .fill(Color.white.opacity(0.14))
+                    .frame(width: 1, height: dialSize)
+
+                let nx = max(-1.0, min(1.0, gLat / maxG))
+                let ny = max(-1.0, min(1.0, gLon / maxG))
+                let mag = min(1.0, hypot(nx, ny))
+                let scale = hypot(nx, ny) > 1e-6 ? mag / hypot(nx, ny) : 0
+                let dotR = (dialSize / 2) - 6
+
+                Circle()
+                    .fill(mag > 0.6 ? Color.red : (mag > 0.3 ? Color.orange : Color.cyan))
+                    .frame(width: 10, height: 10)
+                    .offset(x: nx * scale * dotR, y: -ny * scale * dotR)
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Label("实时 G 值", systemImage: "gauge.with.dots.needle.33percent")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.white.opacity(0.9))
+                    Spacer()
+                    Text(String(format: "%.2f G", hypot(gLat, gLon)))
+                        .font(.caption.weight(.bold).monospacedDigit())
+                        .foregroundStyle(.orange)
+                }
+
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("横向")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                        Text(String(format: "%+.2f", gLat))
+                            .font(.caption.weight(.semibold).monospacedDigit())
+                            .foregroundStyle(.cyan)
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("纵向")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                        Text(String(format: "%+.2f", gLon))
+                            .font(.caption.weight(.semibold).monospacedDigit())
+                            .foregroundStyle(.orange)
+                    }
+                    Spacer()
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text(String(format: "峰值 横%.2f", peakLat))
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                        Text(String(format: "加%.2f / 刹%.2f", peakAccel, peakBrake))
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 16))
     }
 }

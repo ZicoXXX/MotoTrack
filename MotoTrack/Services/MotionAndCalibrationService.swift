@@ -22,6 +22,10 @@ final class MotionAndCalibrationService: ObservableObject {
     @Published var pressureKPa: Double?
     @Published var gLat: Double = 0
     @Published var gLon: Double = 0
+    @Published var gVert: Double = 0
+    @Published var peakGLat: Double = 0
+    @Published var peakGLonAccel: Double = 0
+    @Published var peakGLonBrake: Double = 0
     @Published var gyroRateDegPerSec: Double = 0
 
     @Published var isManualCalibrating: Bool = false
@@ -101,6 +105,9 @@ final class MotionAndCalibrationService: ObservableObject {
     func resetPeaks() {
         peakLeftLean = 0
         peakRightLean = 0
+        peakGLat = 0
+        peakGLonAccel = 0
+        peakGLonBrake = 0
     }
 
     /// Starts a 2-second upright averaging calibration for the live dashboard gauge.
@@ -185,6 +192,11 @@ final class MotionAndCalibrationService: ObservableObject {
             current: filteredQ,
             invertRoll: config.invertRoll
         )
+        let bikeG = config.mountOrientation.projectAcceleration(
+            reference: config.mountReference,
+            userAccel: (x: ua.x, y: ua.y, z: ua.z),
+            invertRoll: config.invertRoll
+        )
 
         DispatchQueue.main.async {
             self.rawRoll = rawEuler.roll
@@ -195,9 +207,20 @@ final class MotionAndCalibrationService: ObservableObject {
             self.pitchAngle = mapped.pitch
             self.yawAngle = mapped.yaw
 
-            self.gLat = self.gLat * (1 - alpha) + ua.x * alpha
-            self.gLon = self.gLon * (1 - alpha) + ua.y * alpha
+            self.gLat = self.gLat * (1 - alpha) + bikeG.gLat * alpha
+            self.gLon = self.gLon * (1 - alpha) + bikeG.gLon * alpha
+            self.gVert = self.gVert * (1 - alpha) + bikeG.gVert * alpha
             self.gyroRateDegPerSec = self.gyroRateDegPerSec * (1 - alpha) + gyroMag * alpha
+
+            if abs(self.gLat) > self.peakGLat {
+                self.peakGLat = abs(self.gLat)
+            }
+            if self.gLon > self.peakGLonAccel {
+                self.peakGLonAccel = self.gLon
+            }
+            if self.gLon < -self.peakGLonBrake {
+                self.peakGLonBrake = abs(self.gLon)
+            }
 
             if mapped.lean < -self.peakLeftLean {
                 self.peakLeftLean = abs(mapped.lean)
