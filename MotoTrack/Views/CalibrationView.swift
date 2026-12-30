@@ -178,6 +178,18 @@ struct CalibrationView: View {
                         .font(.caption)
                         .foregroundStyle(.yellow)
                 }
+
+                Section {
+                    HStack {
+                        Text("当前版本")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Text("v\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.01.001")")
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                }
             }
             .navigationTitle("姿态与校准")
             .scrollDismissesKeyboard(.interactively)

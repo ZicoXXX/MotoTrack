@@ -16,6 +16,8 @@ struct MotoTrackApp: App {
                 .environmentObject(weatherService)
                 .preferredColorScheme(.dark)
                 .onAppear {
+                    trackStore.recoverDraftIfNeeded()
+                    trackStore.cleanTemporaryExports()
                     locationService.bind(motionService: motionService, trackStore: trackStore, weatherService: weatherService)
                     motionService.startUpdates()
                     locationService.requestAuthorizationAndStartMonitoring()

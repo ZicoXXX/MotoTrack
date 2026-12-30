@@ -34,6 +34,7 @@ final class LocationTrackerService: NSObject, ObservableObject, CLLocationManage
     private weak var weatherService: WeatherService?
 
     private var lastSampleTime: Date?
+    private var lastDraftSaveTime: Date?
     private var lastBaroRelAlt: Double?
     private var fusedBaseElevation: Double?
     private var elevationGainAnchor: Double?
@@ -105,6 +106,7 @@ final class LocationTrackerService: NSObject, ObservableObject, CLLocationManage
         elevationGainAnchor = latestLocation?.altitude
         lastBaroRelAlt = nil
         lastSampleTime = nil
+        lastDraftSaveTime = Date()
         pauseStartedAt = nil
         accumulatedPausedSeconds = 0
         elapsedSeconds = 0
@@ -122,6 +124,9 @@ final class LocationTrackerService: NSObject, ObservableObject, CLLocationManage
         guard recordingState == .recording else { return }
         recordingState = .paused
         pauseStartedAt = Date()
+        if let active = activeSession, !active.points.isEmpty {
+            trackStore?.saveDraft(session: active)
+        }
         timer?.invalidate()
         timer = nil
     }
@@ -147,6 +152,7 @@ final class LocationTrackerService: NSObject, ObservableObject, CLLocationManage
         if !session.points.isEmpty {
             trackStore?.save(session: session)
         }
+        trackStore?.clearDraft()
         activeSession = nil
     }
 
@@ -272,7 +278,10 @@ final class LocationTrackerService: NSObject, ObservableObject, CLLocationManage
         if let prev = session.points.last {
             let prevLoc = CLLocation(latitude: prev.latitude, longitude: prev.longitude)
             let d = loc.distance(from: prevLoc)
-            if d < 500 {
+            // Ignore stationary GPS scatter (red lights) and severe accuracy spikes.
+            let accurate = loc.horizontalAccuracy > 0 && loc.horizontalAccuracy <= 35.0
+            let moving = loc.speed >= 0.8 || d >= 8.0
+            if d < 500 && accurate && moving {
                 liveDistanceMeters += d
             }
         }
@@ -291,5 +300,16 @@ final class LocationTrackerService: NSObject, ObservableObject, CLLocationManage
         session.points.append(point)
         activeSession = session
         livePointCount = session.points.count
+
+        // Autosave draft every 30s so low-battery / unexpected termination never loses a ride.
+        if let lastDraft = lastDraftSaveTime {
+            if Date().timeIntervalSince(lastDraft) >= 30.0 {
+                lastDraftSaveTime = Date()
+                trackStore?.saveDraft(session: session)
+            }
+        } else {
+            lastDraftSaveTime = Date()
+            trackStore?.saveDraft(session: session)
+        }
     }
 }

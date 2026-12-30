@@ -6,12 +6,67 @@ final class TrackStore: ObservableObject {
     @Published var sessions: [TrackSession] = []
 
     private let directoryURL: URL
+    private let draftURL: URL
+    private let ioQueue = DispatchQueue(label: "com.mototrack.trackstore.io", qos: .utility)
 
     init() {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
         directoryURL = docs.appendingPathComponent("Tracks", isDirectory: true)
+        draftURL = directoryURL.appendingPathComponent("active_draft.json")
         try? FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
         loadAll()
+    }
+
+    func saveDraft(session: TrackSession) {
+        let url = draftURL
+        ioQueue.async {
+            let encoder = JSONEncoder()
+            encoder.dateEncodingStrategy = .iso8601
+            guard let data = try? encoder.encode(session) else { return }
+            try? data.write(to: url, options: .atomic)
+        }
+    }
+
+    func loadDraft() -> TrackSession? {
+        guard let data = try? Data(contentsOf: draftURL) else { return nil }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try? decoder.decode(TrackSession.self, from: data)
+    }
+
+    func clearDraft() {
+        let url = draftURL
+        ioQueue.async {
+            try? FileManager.default.removeItem(at: url)
+        }
+    }
+
+    func recoverDraftIfNeeded() {
+        guard var draft = loadDraft(), !draft.points.isEmpty else {
+            clearDraft()
+            return
+        }
+        if draft.endTime == nil {
+            draft.endTime = draft.points.last?.timestamp ?? Date()
+        }
+        if !draft.name.hasSuffix("（已恢复）") {
+            draft.name += "（已恢复）"
+        }
+        save(session: draft)
+        clearDraft()
+    }
+
+    func cleanTemporaryExports() {
+        ioQueue.async {
+            let tmp = FileManager.default.temporaryDirectory
+            guard let items = try? FileManager.default.contentsOfDirectory(at: tmp, includingPropertiesForKeys: nil) else { return }
+            for url in items {
+                let ext = url.pathExtension.lowercased()
+                if ext == "gpx" || url.lastPathComponent.hasPrefix("MotoTrack_Poster_") {
+                    try? FileManager.default.removeItem(at: url)
+                }
+            }
+        }
     }
 
     func loadAll() {
@@ -26,7 +81,7 @@ final class TrackStore: ObservableObject {
         decoder.dateDecodingStrategy = .iso8601
 
         let loaded = files
-            .filter { $0.pathExtension == "json" }
+            .filter { $0.pathExtension == "json" && $0.lastPathComponent != "active_draft.json" }
             .compactMap { url -> TrackSession? in
                 guard let data = try? Data(contentsOf: url) else { return nil }
                 return try? decoder.decode(TrackSession.self, from: data)
