@@ -5,6 +5,9 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-ipa:
     runs-on: macos-latest
@@ -48,3 +51,19 @@ jobs:
           name: MotoTrack-iOS-IPA
           path: build/MotoTrack.ipa
           retention-days: 30
+
+      - name: Publish MotoTrack.ipa to GitHub Release (latest)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          SHORT_SHA="${GITHUB_SHA::7}"
+          COMMIT_MSG="$(git log -1 --pretty=%s)"
+          NOTES="自动构建的最新未签名 IPA\n\n- Commit: \`${SHORT_SHA}\` — ${COMMIT_MSG}\n- Workflow Run: #${GITHUB_RUN_NUMBER}\n\n请直接下载 \`MotoTrack.ipa\` 并使用 Sideloadly / SideStore / AltStore 自签安装。"
+          git tag -f latest "$GITHUB_SHA"
+          git push -f origin latest
+          if gh release view latest >/dev/null 2>&1; then
+            gh release upload latest build/MotoTrack.ipa --clobber
+            gh release edit latest --target "$GITHUB_SHA" --title "MotoTrack Latest (${SHORT_SHA})" --notes "$(printf '%b' "$NOTES")" --latest
+          else
+            gh release create latest build/MotoTrack.ipa --target "$GITHUB_SHA" --title "MotoTrack Latest (${SHORT_SHA})" --notes "$(printf '%b' "$NOTES")" --latest
+          fi

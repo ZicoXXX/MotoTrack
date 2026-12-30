@@ -24,7 +24,7 @@ MotoTrack/
 
 ## 获取与安装 IPA
 
-1. 打开仓库 **Actions** 页面，进入最新的 `Build Unsigned iOS IPA` 成功记录，下载 **`MotoTrack-iOS-IPA`** 解压出 `MotoTrack.ipa`。
+1. 打开仓库 **Releases (`latest`)** 页面，直接下载最新的 **`MotoTrack.ipa`**（每次推送到 `main` 会自动构建并更新 Release；也可在 **Actions** 产物 `MotoTrack-iOS-IPA` 中下载）。
 2. 使用 **Sideloadly / SideStore / AltStore** 自签安装到 iPhone。
 3. 首次安装需在 iPhone **设置 → 隐私与安全性 → 开发者模式** 中开启开发者模式，并在 **设置 → 通用 → VPN 与设备管理** 中信任证书。
 
