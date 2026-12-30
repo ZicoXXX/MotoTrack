@@ -6,7 +6,9 @@ struct CalibrationView: View {
 
     @AppStorage("mototrack.rider.name") private var riderName: String = ""
     @State private var selectedPhotoItem: PhotosPickerItem?
+    @State private var showAvatarPicker = false
     @State private var avatarImage: UIImage?
+    @FocusState private var isNameFocused: Bool
 
     private static var avatarURL: URL {
         FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -18,7 +20,10 @@ struct CalibrationView: View {
             Form {
                 Section("骑手档案（用于海报签名）") {
                     HStack(spacing: 14) {
-                        PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
+                        Button {
+                            isNameFocused = false
+                            showAvatarPicker = true
+                        } label: {
                             Group {
                                 if let avatarImage {
                                     Image(uiImage: avatarImage)
@@ -37,13 +42,19 @@ struct CalibrationView: View {
                             .frame(width: 56, height: 56)
                             .clipShape(Circle())
                             .overlay(Circle().stroke(Color.white.opacity(0.25), lineWidth: 1))
+                            .contentShape(Circle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.borderless)
 
                         VStack(alignment: .leading, spacing: 4) {
                             TextField("输入骑手昵称", text: $riderName)
                                 .textInputAutocapitalization(.never)
                                 .autocorrectionDisabled()
+                                .submitLabel(.done)
+                                .focused($isNameFocused)
+                                .onSubmit {
+                                    isNameFocused = false
+                                }
                             Text(riderName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                                  ? "轻点左侧头像选择照片"
                                  : "海报签名：\(riderName.trimmingCharacters(in: .whitespacesAndNewlines))的骑行记忆")
@@ -169,6 +180,16 @@ struct CalibrationView: View {
                 }
             }
             .navigationTitle("姿态与校准")
+            .scrollDismissesKeyboard(.interactively)
+            .photosPicker(isPresented: $showAvatarPicker, selection: $selectedPhotoItem, matching: .images)
+            .toolbar {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("完成") {
+                        isNameFocused = false
+                    }
+                }
+            }
             .onAppear {
                 if let data = try? Data(contentsOf: Self.avatarURL),
                    let img = UIImage(data: data) {
