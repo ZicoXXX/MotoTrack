@@ -22,7 +22,7 @@ final class LocationTrackerService: NSObject, ObservableObject, CLLocationManage
     @Published var horizontalAccuracy: Double = -1
     @Published var verticalAccuracy: Double = -1
 
-    @Published var activeSession: TrackSession?
+    var activeSession: TrackSession?
     @Published var elapsedSeconds: TimeInterval = 0
     @Published var liveDistanceMeters: Double = 0
     @Published var liveElevationGain: Double = 0

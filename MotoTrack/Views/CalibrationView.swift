@@ -185,7 +185,7 @@ struct CalibrationView: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         Spacer()
-                        Text("v\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.01.001")")
+                        Text("v\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.01.002")")
                             .font(.caption.monospacedDigit())
                             .foregroundStyle(.secondary)
                     }
@@ -212,11 +212,11 @@ struct CalibrationView: View {
                 guard let newItem else { return }
                 Task {
                     if let data = try? await newItem.loadTransferable(type: Data.self),
-                       let img = UIImage(data: data),
+                       let img = ImageDownsampler.downsample(data: data, maxPixelSize: 256),
                        let jpeg = img.jpegData(compressionQuality: 0.82) {
                         try? jpeg.write(to: Self.avatarURL, options: .atomic)
                         await MainActor.run {
-                            avatarImage = UIImage(data: jpeg)
+                            avatarImage = img
                         }
                     }
                 }

@@ -40,6 +40,7 @@ final class MotionAndCalibrationService: ObservableObject {
 
     private var smoothedRawQuat: QuaternionData?
     private var mainThreadRawQuat: QuaternionData = .identity
+    private var lastUIPublishTime: Date = .distantPast
     private var calibrationSamples: [QuaternionData] = []
     private var calibrationStartTime: Date?
     private let calibrationDuration: TimeInterval = 2.0
@@ -201,6 +202,12 @@ final class MotionAndCalibrationService: ObservableObject {
             userAccel: (x: ua.x, y: ua.y, z: ua.z),
             invertRoll: config.invertRoll
         )
+
+        // Keep 20 Hz internal SLERP filtering, but throttle UI publishing to ~10 Hz
+        // to reduce main-thread pressure on older 4 GB RAM devices and in background.
+        let now = Date()
+        guard now.timeIntervalSince(lastUIPublishTime) >= 0.095 || calibrationStartTime != nil else { return }
+        lastUIPublishTime = now
 
         DispatchQueue.main.async {
             self.mainThreadRawQuat = filteredQ

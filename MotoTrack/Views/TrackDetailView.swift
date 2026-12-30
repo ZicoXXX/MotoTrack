@@ -154,10 +154,11 @@ struct TrackDetailView: View {
 
                 // Elevation Chart
                 if points.count > 1 {
+                    let chartPoints = downsampleForCharts(points, maxCount: 250)
                     VStack(alignment: .leading, spacing: 8) {
                         Text("海拔剖面（融合高度）")
                             .font(.headline)
-                        Chart(Array(points.enumerated()), id: \.offset) { idx, pt in
+                        Chart(Array(chartPoints.enumerated()), id: \.offset) { idx, pt in
                             AreaMark(
                                 x: .value("时间", pt.timestamp),
                                 y: .value("海拔(m)", pt.fusedElevation)
@@ -179,7 +180,7 @@ struct TrackDetailView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("压弯倾角变化（°）")
                             .font(.headline)
-                        Chart(Array(points.enumerated()), id: \.offset) { idx, pt in
+                        Chart(Array(chartPoints.enumerated()), id: \.offset) { idx, pt in
                             LineMark(
                                 x: .value("时间", pt.timestamp),
                                 y: .value("倾角(°)", pt.attitude.roll)
@@ -300,6 +301,14 @@ struct TrackDetailView: View {
             i = end
         }
         return segments
+    }
+
+    private func downsampleForCharts(_ points: [TrackPoint], maxCount: Int) -> [TrackPoint] {
+        guard points.count > maxCount, maxCount > 2 else { return points }
+        let step = Double(points.count - 1) / Double(maxCount - 1)
+        return (0..<maxCount).map { i in
+            points[min(points.count - 1, Int(round(Double(i) * step)))]
+        }
     }
 
     private func exportGPX() {

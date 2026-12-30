@@ -2,6 +2,26 @@ import SwiftUI
 import UIKit
 import Photos
 import PhotosUI
+import ImageIO
+
+enum ImageDownsampler {
+    static func downsample(data: Data, maxPixelSize: CGFloat) -> UIImage? {
+        let sourceOptions: [CFString: Any] = [kCGImageSourceShouldCache: false]
+        guard let source = CGImageSourceCreateWithData(data as CFData, sourceOptions as CFDictionary) else {
+            return nil
+        }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize
+        ]
+        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+            return nil
+        }
+        return UIImage(cgImage: cgImage)
+    }
+}
 
 enum PosterBackgroundPreset: String, CaseIterable, Identifiable {
     case auto
@@ -572,10 +592,11 @@ struct RouteSilhouetteView: View {
     var body: some View {
         GeometryReader { geo in
             if points.count > 1 {
-                let lat0 = points.map(\.latitude).reduce(0, +) / Double(points.count)
+                let sampled = downsamplePoints(points, maxCount: 200)
+                let lat0 = sampled.map(\.latitude).reduce(0, +) / Double(sampled.count)
                 let cosLat = cos(lat0 * .pi / 180.0)
-                let xs = points.map { $0.longitude * cosLat }
-                let ys = points.map(\.latitude)
+                let xs = sampled.map { $0.longitude * cosLat }
+                let ys = sampled.map(\.latitude)
                 let minX = xs.min() ?? 0
                 let maxX = xs.max() ?? 1
                 let minY = ys.min() ?? 0
@@ -590,8 +611,8 @@ struct RouteSilhouetteView: View {
                     CGPoint(x: ox + (x - minX) * scale, y: oy + (maxY - y) * scale)
                 }
 
-                let maxSpd = max(10.0, points.map(\.speedKmh).max() ?? 10.0)
-                let strideStep = max(1, (points.count - 1) / 80)
+                let maxSpd = max(10.0, sampled.map(\.speedKmh).max() ?? 10.0)
+                let strideStep = max(1, (sampled.count - 1) / 80)
 
                 ZStack {
                     if colorMode == .solid {
@@ -606,14 +627,18 @@ struct RouteSilhouetteView: View {
                         }
                         .stroke(Color(red: 1.0, green: 0.80, blue: 0.25), style: StrokeStyle(lineWidth: 2.6, lineCap: .round, lineJoin: .round))
                     } else {
-                        let segs = buildSegments(mapped: mapped, maxSpd: maxSpd, strideStep: strideStep)
-                        ForEach(segs) { seg in
-                            Path { path in
-                                path.addLines(seg.cgPoints)
+                        let segs = buildSegments(source: sampled, mapped: mapped, maxSpd: maxSpd, strideStep: strideStep)
+                        // Single offscreen blur buffer instead of blurring each segment individually
+                        ZStack {
+                            ForEach(segs) { seg in
+                                Path { path in
+                                    path.addLines(seg.cgPoints)
+                                }
+                                .stroke(seg.color.opacity(0.45), style: StrokeStyle(lineWidth: 5.5, lineCap: .round, lineJoin: .round))
                             }
-                            .stroke(seg.color.opacity(0.42), style: StrokeStyle(lineWidth: 5.5, lineCap: .round, lineJoin: .round))
-                            .blur(radius: 3)
                         }
+                        .blur(radius: 3)
+
                         ForEach(segs) { seg in
                             Path { path in
                                 path.addLines(seg.cgPoints)
@@ -633,19 +658,27 @@ struct RouteSilhouetteView: View {
         }
     }
 
+    private func downsamplePoints(_ pts: [TrackPoint], maxCount: Int) -> [TrackPoint] {
+        guard pts.count > maxCount, maxCount > 2 else { return pts }
+        let step = Double(pts.count - 1) / Double(maxCount - 1)
+        return (0..<maxCount).map { i in
+            pts[min(pts.count - 1, Int(round(Double(i) * step)))]
+        }
+    }
+
     private struct StyledSegment: Identifiable {
         let id: Int
         let cgPoints: [CGPoint]
         let color: Color
     }
 
-    private func buildSegments(mapped: [CGPoint], maxSpd: Double, strideStep: Int) -> [StyledSegment] {
+    private func buildSegments(source: [TrackPoint], mapped: [CGPoint], maxSpd: Double, strideStep: Int) -> [StyledSegment] {
         var result: [StyledSegment] = []
         var idx = 0
         var i = 0
-        while i < points.count - 1 {
-            let end = min(points.count - 1, i + strideStep)
-            let slicePts = points[i...end]
+        while i < source.count - 1 {
+            let end = min(source.count - 1, i + strideStep)
+            let slicePts = source[i...end]
             let sliceCoords = Array(mapped[i...end])
             let t: Double
             if colorMode == .lean {
@@ -807,7 +840,7 @@ struct RidePosterPreviewSheet: View {
                 guard let newItem else { return }
                 Task {
                     if let data = try? await newItem.loadTransferable(type: Data.self),
-                       let img = UIImage(data: data) {
+                       let img = ImageDownsampler.downsample(data: data, maxPixelSize: 1440) {
                         await MainActor.run {
                             customBgImage = img
                         }
