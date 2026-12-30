@@ -6,8 +6,17 @@ struct TrackDetailView: View {
     let session: TrackSession
     @EnvironmentObject private var motionService: MotionAndCalibrationService
 
+    enum RouteColorMode: String, CaseIterable, Identifiable {
+        case lean = "倾角热力"
+        case speed = "速度热力"
+        case solid = "单色"
+        var id: String { rawValue }
+    }
+
     @State private var useAutoCalibration = true
     @State private var cachedPreview: PoseCalibrationEngine.CalibratedSessionResult?
+    @State private var routeColorMode: RouteColorMode = .lean
+    @State private var useHybridMap = false
     @State private var showPosterSheet = false
     @State private var exportedItem: ExportShareItem?
     @State private var calibrationReport: AutoCalibrationReport?
@@ -64,19 +73,50 @@ struct TrackDetailView: View {
 
         ScrollView {
             VStack(spacing: 16) {
-                // Route Map
-                Map {
-                    if points.count > 1 {
-                        MapPolyline(coordinates: points.map(\.coordinate))
-                            .stroke(.orange, lineWidth: 4)
+                // Route Map with heatmap coloring & satellite hybrid toggle
+                VStack(spacing: 8) {
+                    Map {
+                        if points.count > 1 {
+                            if routeColorMode == .solid {
+                                MapPolyline(coordinates: points.map(\.coordinate))
+                                    .stroke(.orange, lineWidth: 4)
+                            } else {
+                                ForEach(heatmapSegments(for: points, mode: routeColorMode)) { seg in
+                                    MapPolyline(coordinates: seg.coords)
+                                        .stroke(seg.color, lineWidth: 4)
+                                }
+                            }
+                        }
+                        ForEach(session.waypoints) { wp in
+                            Marker(wp.label, coordinate: CLLocationCoordinate2D(latitude: wp.latitude, longitude: wp.longitude))
+                                .tint(.cyan)
+                        }
                     }
-                    ForEach(session.waypoints) { wp in
-                        Marker(wp.label, coordinate: CLLocationCoordinate2D(latitude: wp.latitude, longitude: wp.longitude))
-                            .tint(.cyan)
+                    .mapStyle(useHybridMap ? .hybrid(elevation: .realistic) : .standard)
+                    .frame(height: 240)
+                    .clipShape(RoundedRectangle(cornerRadius: 16))
+
+                    HStack(spacing: 8) {
+                        Picker("轨迹染色", selection: $routeColorMode) {
+                            ForEach(RouteColorMode.allCases) { mode in
+                                Text(mode.rawValue).tag(mode)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+
+                        Button {
+                            useHybridMap.toggle()
+                        } label: {
+                            Label(useHybridMap ? "卫星" : "标准", systemImage: useHybridMap ? "globe.asia.australia.fill" : "map")
+                                .font(.caption.weight(.semibold))
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .background(useHybridMap ? Color.orange : Color.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+                                .foregroundStyle(useHybridMap ? .black : .white)
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
-                .frame(height: 240)
-                .clipShape(RoundedRectangle(cornerRadius: 16))
                 .padding(.horizontal)
 
                 // Weather & District Badge (if recorded)
@@ -220,6 +260,46 @@ struct TrackDetailView: View {
         } message: {
             Text(exportError ?? "")
         }
+    }
+
+    private struct RouteSegment: Identifiable {
+        let id: Int
+        let coords: [CLLocationCoordinate2D]
+        let color: Color
+    }
+
+    private func heatmapSegments(for points: [TrackPoint], mode: RouteColorMode) -> [RouteSegment] {
+        guard points.count > 1 else { return [] }
+        let maxSpd = max(10.0, points.map(\.speedKmh).max() ?? 10.0)
+        // Group consecutive points into ~100 max segments for smooth MapKit rendering
+        let strideStep = max(1, (points.count - 1) / 100)
+        var segments: [RouteSegment] = []
+        var idx = 0
+        var i = 0
+        while i < points.count - 1 {
+            let end = min(points.count - 1, i + strideStep)
+            let slice = Array(points[i...end])
+            let t: Double
+            if mode == .lean {
+                let peakLean = slice.map { abs($0.attitude.roll) }.max() ?? 0
+                t = min(1.0, peakLean / 35.0)
+            } else {
+                let avgSpd = slice.map(\.speedKmh).reduce(0, +) / Double(slice.count)
+                t = min(1.0, avgSpd / maxSpd)
+            }
+            let color: Color
+            if t < 0.35 {
+                color = .cyan
+            } else if t < 0.70 {
+                color = .orange
+            } else {
+                color = .red
+            }
+            segments.append(RouteSegment(id: idx, coords: slice.map(\.coordinate), color: color))
+            idx += 1
+            i = end
+        }
+        return segments
     }
 
     private func exportGPX() {

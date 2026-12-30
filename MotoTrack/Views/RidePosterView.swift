@@ -309,6 +309,7 @@ struct RidePosterCanvas: View {
     let riderName: String
     let avatarImage: UIImage?
     let backgroundImage: UIImage?
+    var isCustomBackground: Bool = false
 
     private var summary: RiderPersonaSummary {
         RiderPersonaSummary.analyze(session: session, points: points)
@@ -327,16 +328,17 @@ struct RidePosterCanvas: View {
                     .scaledToFill()
                     .frame(width: 360, height: 640)
                     .clipped()
-                    .saturation(0.84)
+                    .saturation(isCustomBackground ? 0.72 : 0.84)
+                    .blur(radius: isCustomBackground ? 6 : 0)
 
-                Color.black.opacity(0.36)
+                Color.black.opacity(isCustomBackground ? 0.50 : 0.36)
 
                 VStack(spacing: 0) {
-                    LinearGradient(colors: [Color.black.opacity(0.62), .clear], startPoint: .top, endPoint: .bottom)
-                        .frame(height: 160)
+                    LinearGradient(colors: [Color.black.opacity(isCustomBackground ? 0.74 : 0.62), .clear], startPoint: .top, endPoint: .bottom)
+                        .frame(height: 170)
                     Spacer()
-                    LinearGradient(colors: [.clear, Color.black.opacity(0.75)], startPoint: .top, endPoint: .bottom)
-                        .frame(height: 320)
+                    LinearGradient(colors: [.clear, Color.black.opacity(isCustomBackground ? 0.84 : 0.75)], startPoint: .top, endPoint: .bottom)
+                        .frame(height: 330)
                 }
             } else {
                 LinearGradient(colors: info.bgColors, startPoint: .topLeading, endPoint: .bottomTrailing)
@@ -555,7 +557,7 @@ struct RidePosterCanvas: View {
     }
 }
 
-private struct RouteSilhouetteView: View {
+struct RouteSilhouetteView: View {
     let points: [TrackPoint]
 
     var body: some View {
@@ -613,10 +615,11 @@ struct RidePosterPreviewSheet: View {
     @AppStorage("mototrack.rider.name") private var riderName: String = ""
     @State private var avatarImage: UIImage?
     @State private var selectedPreset: PosterBackgroundPreset = .auto
+    @State private var presetBackgroundImage: UIImage?
     @State private var customBgPhotoItem: PhotosPickerItem?
     @State private var customBgImage: UIImage?
     @State private var saveToastText: String?
-    @State private var shareURL: URL?
+    @State private var shareItem: TrackDetailView.ExportShareItem?
 
     private static var avatarURL: URL {
         FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -624,9 +627,10 @@ struct RidePosterPreviewSheet: View {
     }
 
     private var activeBackgroundImage: UIImage? {
-        if let customBgImage {
-            return customBgImage
-        }
+        customBgImage ?? presetBackgroundImage
+    }
+
+    private func reloadPresetBackground() {
         let valid = points.isEmpty ? session.points : points
         let leanPts = valid.filter { abs($0.attitude.roll) >= 8.0 }.count
         let leanPct = valid.isEmpty ? 0 : Int(round(Double(leanPts) / Double(valid.count) * 100.0))
@@ -637,7 +641,7 @@ struct RidePosterPreviewSheet: View {
             maxEle: session.maxElevation,
             avgSpdKmh: session.averageSpeedKmh
         )
-        return PosterBackgroundPreset.loadImage(resourceName: resourceName)
+        presetBackgroundImage = PosterBackgroundPreset.loadImage(resourceName: resourceName)
     }
 
     var body: some View {
@@ -649,7 +653,8 @@ struct RidePosterPreviewSheet: View {
                         points: points,
                         riderName: riderName,
                         avatarImage: avatarImage,
-                        backgroundImage: activeBackgroundImage
+                        backgroundImage: activeBackgroundImage,
+                        isCustomBackground: customBgImage != nil
                     )
                     .scaleEffect(0.80)
                     .frame(width: 360 * 0.80, height: 640 * 0.80)
@@ -732,6 +737,10 @@ struct RidePosterPreviewSheet: View {
                    let img = UIImage(data: data) {
                     avatarImage = img
                 }
+                reloadPresetBackground()
+            }
+            .onChange(of: selectedPreset) { _, _ in
+                reloadPresetBackground()
             }
             .onChange(of: customBgPhotoItem) { _, newItem in
                 guard let newItem else { return }
@@ -744,10 +753,7 @@ struct RidePosterPreviewSheet: View {
                     }
                 }
             }
-            .sheet(item: Binding(
-                get: { shareURL.map { TrackDetailView.ExportShareItem(url: $0) } },
-                set: { shareURL = $0?.url }
-            )) { item in
+            .sheet(item: $shareItem) { item in
                 ShareSheet(items: [item.url])
             }
         }
@@ -760,7 +766,8 @@ struct RidePosterPreviewSheet: View {
             points: points,
             riderName: riderName,
             avatarImage: avatarImage,
-            backgroundImage: activeBackgroundImage
+            backgroundImage: activeBackgroundImage,
+            isCustomBackground: customBgImage != nil
         )
         let renderer = ImageRenderer(content: canvas)
         renderer.scale = 3.0 // 360x640 -> 1080x1920 crisp PNG
@@ -808,7 +815,7 @@ struct RidePosterPreviewSheet: View {
             let safeName = session.name.replacingOccurrences(of: " ", with: "_").replacingOccurrences(of: ":", with: "-")
             let url = FileManager.default.temporaryDirectory.appendingPathComponent("MotoTrack_Poster_\(safeName).png")
             try? data.write(to: url, options: .atomic)
-            shareURL = url
+            shareItem = TrackDetailView.ExportShareItem(url: url)
         }
     }
 }
