@@ -68,20 +68,49 @@ enum PosterBackgroundPreset: String, CaseIterable, Identifiable {
     }
 }
 
-/// Computes a multi-dimensional Chinese rider persona directly from a recorded TrackSession.
+/// Computes a multi-dimensional 16-type MBTI Chinese rider persona directly from a recorded TrackSession.
 struct RiderPersonaSummary {
+    let mbtiCode: String
     let persona: String
     let keyword: String
     let cornerCount: Int
     let leanSeconds: Int
     let heroMetrics: [(label: String, value: String)]
     let subMetrics: String
+    let tags: [(text: String, highlight: Bool)]
     let descriptionLines: [String]
     let quote: String
     let traits: [(label: String, score: Double)]
     let sceneLabel: String
     let bgColors: [Color]
     let glowColors: [Color]
+
+    private struct MBTIProfile {
+        let title: String
+        let keyword: String
+        let desc: [String]
+        let quote: String
+        let focus: String // "lean", "burst", "speed", "endure", "smooth"
+    }
+
+    private static let mbtiProfiles: [String: MBTIProfile] = [
+        "ESTP": MBTIProfile(title: "贴地弯道刺客", keyword: "压弯", desc: ["油门果断、入弯犀利，天生为弯心而生，", "哪里有连续弯道，哪里就是你的主场。"], quote: "直线只是两个弯道之间的缓冲带。", focus: "lean"),
+        "ESTJ": MBTIProfile(title: "赛道秩序官", keyword: "控车", desc: ["快而不乱、走线精准，入弯出弯像尺子量过，", "兼具速度与极高纪律性的硬核车手。"], quote: "每一次精准倾角，都是对物理的尊重。", focus: "lean"),
+        "ESFP": MBTIProfile(title: "追风气氛组", keyword: "追风", desc: ["热衷加速与压弯的感官刺激，骑得开心最重要，", "把每一条马路都当成露天舞台。"], quote: "拧下油门的那一刻，烦恼全留在后视镜。", focus: "burst"),
+        "ESFJ": MBTIProfile(title: "车队领航员", keyword: "领航", desc: ["节奏稳健又不失激情，既能带队巡航也能小压一把，", "是车友群里最让人放心的那台头车。"], quote: "跟紧我的尾灯，风里我带你走。", focus: "endure"),
+        "ENTP": MBTIProfile(title: "弹射指挥官", keyword: "爆发", desc: ["加减速 G 值拉满，喜欢试探车辆与路面的极限，", "每一次绿灯起步都要赢过风。"], quote: "绿灯亮起的 0.3 秒，后视镜已经清空。", focus: "burst"),
+        "ENTJ": MBTIProfile(title: "公路征服者", keyword: "极速", desc: ["目标明确、高速巡航能力极强，偏爱长距离快节奏，", "油门与路线都在你的绝对掌控中。"], quote: "前方还有一百公里，刚好热完胎。", focus: "speed"),
+        "ENFP": MBTIProfile(title: "自由野马", keyword: "野马", desc: ["随性起速、热爱探索未知弯道，从不按套路出牌，", "风往哪吹，车头就往哪偏。"], quote: "不用看导航，有趣的那条路就是对的路。", focus: "burst"),
+        "ENFJ": MBTIProfile(title: "暮色领跑者", keyword: "领跑", desc: ["速度与温度并存，跑得快也看得到沿途风景，", "用一场痛快的骑行治愈所有日常。"], quote: "把晚霞甩在身后，把自由留给自己。", focus: "speed"),
+        "ISTP": MBTIProfile(title: "机械外科医", keyword: "精准", desc: ["沉默寡言但控车极稳，对倾角与重心极其敏锐，", "用最省力的动作跑出最干净的弧线。"], quote: "少一分多余动作，多一分贴地从容。", focus: "lean"),
+        "ISTJ": MBTIProfile(title: "里程苦行僧", keyword: "远行", desc: ["不骄不躁、耐力惊人，以稳定配速丈量每一公里，", "越是长途奔袭，越能显出你的定力。"], quote: "油表见底前，你不想听任何城市的回音。", focus: "endure"),
+        "ISFP": MBTIProfile(title: "弯道艺术家", keyword: "随心", desc: ["对路面节奏有极强直觉，不刻意拼极速，", "只追求行云流水般的流畅压弯手感。"], quote: "车轮压过光影，就是最好的写生。", focus: "smooth"),
+        "ISFJ": MBTIProfile(title: "稳健守护者", keyword: "平稳", desc: ["油门柔和、刹车线性，把平顺和安全刻进本能，", "车后座放一杯冰美式大概也洒不出来。"], quote: "骑得久、骑得稳，才是骑士的终极浪漫。", focus: "smooth"),
+        "INTP": MBTIProfile(title: "轨迹解构师", keyword: "走线", desc: ["用脑子骑车的技术流，偏爱研究入弯点与倾角极限，", "每一趟骑行都是一次物理实验。"], quote: "外内外只是起点，完美切线才是答案。", focus: "lean"),
+        "INTJ": MBTIProfile(title: "孤狼巡洋舰", keyword: "独行", desc: ["高度自律、享受独处，路线规划与节奏控制滴水不漏，", "不需要热闹，引擎声就是全部陪伴。"], quote: "头盔合上的那一秒，世界只剩自己。", focus: "endure"),
+        "INFP": MBTIProfile(title: "风系漫游者", keyword: "漫游", desc: ["节奏松弛、不赶时间，骑车是为了和自己对话，", "比起极速，更在意吹过耳边的晚风。"], quote: "不赶时间，只负责吹风和看路灯。", focus: "smooth"),
+        "INFJ": MBTIProfile(title: "夜风诗人", keyword: "夜风", desc: ["内敛而深情，偏爱安静路段与长距离放空，", "把城市的喧嚣留在身后，独自穿行在光影里。"], quote: "车灯照亮的前方十米，就是今晚的全部宇宙。", focus: "endure")
+    ]
 
     static func analyze(session: TrackSession, points: [TrackPoint]) -> RiderPersonaSummary {
         let valid = points.isEmpty ? session.points : points
@@ -111,7 +140,6 @@ struct RiderPersonaSummary {
         let rightPts = valid.filter { $0.attitude.roll >= 8.0 }.count
         let leanPct = valid.isEmpty ? 0 : Int(round(Double(leftPts + rightPts) / Double(valid.count) * 100.0))
 
-        // Estimate average seconds per point for lean duration readout
         let avgDt = valid.count > 1 ? max(0.2, durSec / Double(valid.count - 1)) : 1.0
         let leftSecs = Int(round(Double(leftPts) * avgDt))
         let rightSecs = Int(round(Double(rightPts) * avgDt))
@@ -123,82 +151,106 @@ struct RiderPersonaSummary {
         let sEndure = min(1.0, max(0.15, distKm / 20.0))
         let sSmooth = min(1.0, max(0.20, 1.0 - (avgRollDelta / 12.0)))
 
-        let persona: String
-        let keyword: String
-        let cornerCount: Int
-        let leanSecs: Int
-        let desc: [String]
-        let quote: String
-        let hero: [(String, String)]
-        let sub: String
+        // 4 MBTI axes computed from real telemetry
+        let isE = maxSpd >= 60.0 || peakG >= 0.40
+        let isS = maxLean >= 22.0 || leanPct >= 18
+        let isT = peakG >= 0.35 || (maxLean >= 25.0 && avgRollDelta >= 2.0)
+        let isJ = avgRollDelta <= 4.5
+        let mbtiCode = "\(isE ? "E" : "I")\(isS ? "S" : "N")\(isT ? "T" : "F")\(isJ ? "J" : "P")"
 
-        if maxLeft - maxRight >= 6.0 {
+        let profile = mbtiProfiles[mbtiCode] ?? MBTIProfile(
+            title: "风系漫游者",
+            keyword: "巡航",
+            desc: ["节奏松弛、控车丝滑，不追求极速与极限，", "更享受风声与路面起伏本身。"],
+            quote: "不赶时间，只负责吹风和看路灯。",
+            focus: "smooth"
+        )
+
+        var persona = profile.title
+        var keyword = profile.keyword
+        var cornerCount = leftCorners + rightCorners
+        var leanSecs = leftSecs + rightSecs
+        var focus = profile.focus
+
+        // Strong left/right cornering bias overrides keyword/persona for sharper identity
+        if maxLean >= 22.0 && maxLeft - maxRight >= 8.0 {
             persona = "左弯偏执狂"
             keyword = "左弯"
             cornerCount = leftCorners
             leanSecs = leftSecs
-            desc = ["明显偏爱左侧攻弯，入弯果断、出弯节奏利落，", "属于典型「弯道优先」的感官派骑手。"]
-            quote = "左手满胎是勋章，右侧只是用来调头的。"
-            hero = [("最大左倾", String(format: "%.1f°", maxLeft)), ("弯道占比", "\(leanPct)%"), ("峰值 G 值", String(format: "%.2f G", peakG))]
-            sub = String(format: "右倾 %.1f°  ·  极速 %.1f km/h  ·  距离 %.2f km  ·  时长 %@  ·  爬升 +%.0f m", maxRight, maxSpd, distKm, durStr, elevGain)
-        } else if maxRight - maxLeft >= 6.0 {
+            focus = "lean_left"
+        } else if maxLean >= 22.0 && maxRight - maxLeft >= 8.0 {
             persona = "右弯收藏家"
             keyword = "右弯"
             cornerCount = rightCorners
             leanSecs = rightSecs
-            desc = ["右侧压弯更具攻击性，重心转换干脆，", "一遇到右弯就会不自觉打开油门。"]
-            quote = "右弯贴地的瞬间，整条山路都在让位。"
+            focus = "lean_right"
+        }
+
+        // Severe weather badge can also elevate keyword if present
+        if let w = session.weather, w.isSevere {
+            if w.badgeTitle == "风雨无阻" || w.badgeTitle == "雨中骑士" || w.badgeTitle == "雷暴穿行" {
+                keyword = "风雨"
+            } else if w.badgeTitle == "烈日当头" {
+                keyword = "烈日"
+            }
+        }
+
+        let hero: [(String, String)]
+        let sub: String
+        switch focus {
+        case "lean_left":
+            hero = [("最大左倾", String(format: "%.1f°", maxLeft)), ("弯道占比", "\(leanPct)%"), ("峰值 G 值", String(format: "%.2f G", peakG))]
+            sub = String(format: "右倾 %.1f° · 极速 %.1f km/h · 距离 %.2f km · 时长 %@ · 爬升 +%.0f m", maxRight, maxSpd, distKm, durStr, elevGain)
+        case "lean_right":
             hero = [("最大右倾", String(format: "%.1f°", maxRight)), ("弯道占比", "\(leanPct)%"), ("峰值 G 值", String(format: "%.2f G", peakG))]
-            sub = String(format: "左倾 %.1f°  ·  极速 %.1f km/h  ·  距离 %.2f km  ·  时长 %@  ·  爬升 +%.0f m", maxLeft, maxSpd, distKm, durStr, elevGain)
-        } else if maxLean >= 35.0 {
-            persona = "贴地飞行家"
-            keyword = "压弯"
-            cornerCount = leftCorners + rightCorners
-            leanSecs = leftSecs + rightSecs
-            desc = ["左右倾角均衡且激进，直线只是过渡，", "真正让你兴奋的是弯心那一刻。"]
-            quote = "直线只是两个弯道之间的缓冲带。"
+            sub = String(format: "左倾 %.1f° · 极速 %.1f km/h · 距离 %.2f km · 时长 %@ · 爬升 +%.0f m", maxLeft, maxSpd, distKm, durStr, elevGain)
+        case "lean":
             hero = [("最大压弯", String(format: "%.1f°", maxLean)), ("峰值 G 值", String(format: "%.2f G", peakG)), ("最高速度", String(format: "%.1f", maxSpd))]
-            sub = String(format: "左 %.1f° / 右 %.1f°  ·  距离 %.2f km  ·  时长 %@  ·  爬升 +%.0f m", maxLeft, maxRight, distKm, durStr, elevGain)
-        } else if peakG >= 0.45 {
-            persona = "弹射指挥官"
-            keyword = "爆发"
-            cornerCount = leftCorners + rightCorners
-            leanSecs = leftSecs + rightSecs
-            desc = ["加减速 G 值突出，油门与刹车切换果断，", "追求每一次起步与出弯的推背感。"]
-            quote = "绿灯亮起的 0.3 秒，你已经把后视镜清空了。"
+            sub = String(format: "左 %.1f° / 右 %.1f° · 距离 %.2f km · 时长 %@ · 爬升 +%.0f m", maxLeft, maxRight, distKm, durStr, elevGain)
+        case "burst":
             hero = [("峰值 G 值", String(format: "%.2f G", peakG)), ("最高速度", String(format: "%.1f", maxSpd)), ("最大压弯", String(format: "%.1f°", maxLean))]
-            sub = String(format: "距离 %.2f km  ·  时长 %@  ·  左 %.1f° / 右 %.1f°  ·  爬升 +%.0f m", distKm, durStr, maxLeft, maxRight, elevGain)
-        } else if distKm >= 15.0 || durSec >= 1800 {
-            persona = "万里孤独客"
-            keyword = "远行"
-            cornerCount = leftCorners + rightCorners
-            leanSecs = leftSecs + rightSecs
-            desc = ["擅长长距离续航与稳定控节奏，", "相比短途冲刺，你更享受一直向前。"]
-            quote = "油表见底前，你不想听任何城市的回音。"
+            sub = String(format: "距离 %.2f km · 时长 %@ · 左 %.1f° / 右 %.1f° · 爬升 +%.0f m", distKm, durStr, maxLeft, maxRight, elevGain)
+        case "speed":
+            hero = [("最高速度", String(format: "%.1f", maxSpd)), ("骑行距离", String(format: "%.2f km", distKm)), ("峰值 G 值", String(format: "%.2f G", peakG))]
+            sub = String(format: "时长 %@ · 左 %.1f° / 右 %.1f° · 爬升 +%.0f m", durStr, maxLeft, maxRight, elevGain)
+        case "endure":
             hero = [("骑行距离", String(format: "%.2f km", distKm)), ("驾驶时长", durStr), ("累计爬升", String(format: "+%.0f m", elevGain))]
-            sub = String(format: "极速 %.1f km/h  ·  左 %.1f° / 右 %.1f°  ·  峰值 %.2f G", maxSpd, maxLeft, maxRight, peakG)
-        } else {
-            persona = "风系漫游者"
-            keyword = "巡航"
-            cornerCount = leftCorners + rightCorners
-            leanSecs = leftSecs + rightSecs
-            desc = ["节奏松弛、控车丝滑，不追求极速与极限，", "更享受风声与路面起伏本身。"]
-            quote = "不赶时间，只负责吹风和看路灯。"
+            sub = String(format: "极速 %.1f km/h · 左 %.1f° / 右 %.1f° · 峰值 %.2f G", maxSpd, maxLeft, maxRight, peakG)
+        default: // smooth
             hero = [("驾驶时长", durStr), ("骑行距离", String(format: "%.2f km", distKm)), ("最高速度", String(format: "%.1f", maxSpd))]
-            sub = String(format: "左倾 %.1f°  ·  右倾 %.1f°  ·  峰值 %.2f G  ·  爬升 +%.0f m", maxLeft, maxRight, peakG, elevGain)
+            sub = String(format: "左倾 %.1f° · 右倾 %.1f° · 峰值 %.2f G · 爬升 +%.0f m", maxLeft, maxRight, peakG, elevGain)
+        }
+
+        // Build shareable tags (weather/district + corner/pace)
+        var tags: [(text: String, highlight: Bool)] = []
+        if let w = session.weather {
+            let prefix = w.regionName.isEmpty ? "" : "\(w.regionName) · "
+            let text = w.isSevere ? "⚠️ \(prefix)\(w.badgeTitle)" : "\(prefix)\(w.badgeTitle)"
+            tags.append((text, w.isSevere))
+        }
+        if maxLeft - maxRight >= 8.0 && maxLean >= 22.0 {
+            tags.append(("左弯偏执", false))
+        } else if maxRight - maxLeft >= 8.0 && maxLean >= 22.0 {
+            tags.append(("右弯偏爱", false))
+        }
+        if tags.count < 2 && peakG >= 0.45 {
+            tags.append(("强加速/重刹", false))
         }
 
         let theme = pickSceneTheme(date: session.startTime, elevRange: session.maxElevation - session.minElevation, leanPct: leanPct)
 
         return RiderPersonaSummary(
+            mbtiCode: mbtiCode,
             persona: persona,
             keyword: keyword,
             cornerCount: cornerCount,
             leanSeconds: leanSecs,
             heroMetrics: hero,
             subMetrics: sub,
-            descriptionLines: desc,
-            quote: quote,
+            tags: tags,
+            descriptionLines: profile.desc,
+            quote: profile.quote,
             traits: [
                 ("压弯", sLean),
                 ("爆发", sBurst),
@@ -380,13 +432,37 @@ struct RidePosterCanvas: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
                     .padding(.horizontal, 18)
+                    .padding(.top, 5)
+
+                // Weather & riding bias tags
+                if !info.tags.isEmpty {
+                    HStack(spacing: 6) {
+                        ForEach(Array(info.tags.enumerated()), id: \.offset) { _, tag in
+                            Text(tag.text)
+                                .font(.system(size: 7.5, weight: .semibold))
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .background((tag.highlight ? Color.orange.opacity(0.28) : Color.white.opacity(0.14)), in: Capsule())
+                                .overlay(Capsule().stroke((tag.highlight ? Color.orange.opacity(0.75) : Color.white.opacity(0.22)), lineWidth: 0.6))
+                                .foregroundStyle(tag.highlight ? Color(red: 1.0, green: 0.82, blue: 0.48) : .white.opacity(0.9))
+                        }
+                    }
                     .padding(.top, 6)
+                }
 
                 // Frosted Rider Persona card
-                VStack(spacing: 8) {
-                    Text("骑手人格")
-                        .font(.system(size: 8.5, weight: .medium))
-                        .foregroundStyle(Color(red: 1.0, green: 0.78, blue: 0.42))
+                VStack(spacing: 7) {
+                    HStack(spacing: 6) {
+                        Text(info.mbtiCode)
+                            .font(.system(size: 8, weight: .bold, design: .monospaced))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Color(red: 1.0, green: 0.78, blue: 0.42).opacity(0.24), in: Capsule())
+                            .foregroundStyle(Color(red: 1.0, green: 0.82, blue: 0.48))
+                        Text("骑手人格")
+                            .font(.system(size: 8.5, weight: .medium))
+                            .foregroundStyle(Color(red: 1.0, green: 0.78, blue: 0.42))
+                    }
 
                     Text("「\(info.persona)」")
                         .font(.system(size: 20, weight: .bold))

@@ -20,6 +20,7 @@
 		AA00000B0000000000000001 /* HistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000B0000000000000001 /* HistoryView.swift */; };
 		AA00000C0000000000000001 /* TrackDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000C0000000000000001 /* TrackDetailView.swift */; };
 		AA00000E0000000000000001 /* RidePosterView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000E0000000000000001 /* RidePosterView.swift */; };
+		AA00000F0000000000000001 /* WeatherService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000F0000000000000001 /* WeatherService.swift */; };
 		AA0000100000000000000001 /* afternoon.jpg in Resources */ = {isa = PBXBuildFile; fileRef = BB0000100000000000000001 /* afternoon.jpg */; };
 		AA0000110000000000000001 /* city.jpg in Resources */ = {isa = PBXBuildFile; fileRef = BB0000110000000000000001 /* city.jpg */; };
 		AA0000120000000000000001 /* coast.jpg in Resources */ = {isa = PBXBuildFile; fileRef = BB0000120000000000000001 /* coast.jpg */; };
@@ -48,6 +49,7 @@
 		BB00000C0000000000000001 /* TrackDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackDetailView.swift; sourceTree = "<group>"; };
 		BB00000D0000000000000001 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		BB00000E0000000000000001 /* RidePosterView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RidePosterView.swift; sourceTree = "<group>"; };
+		BB00000F0000000000000001 /* WeatherService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeatherService.swift; sourceTree = "<group>"; };
 		BB0000100000000000000001 /* afternoon.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = afternoon.jpg; sourceTree = "<group>"; };
 		BB0000110000000000000001 /* city.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = city.jpg; sourceTree = "<group>"; };
 		BB0000120000000000000001 /* coast.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = coast.jpg; sourceTree = "<group>"; };
@@ -116,6 +118,7 @@
 				BB0000050000000000000001 /* LocationTrackerService.swift */,
 				BB0000060000000000000001 /* GPXExporter.swift */,
 				BB0000070000000000000001 /* TrackStore.swift */,
+				BB00000F0000000000000001 /* WeatherService.swift */,
 			);
 			path = Services;
 			sourceTree = "<group>";
@@ -242,6 +245,7 @@
 				AA00000B0000000000000001 /* HistoryView.swift in Sources */,
 				AA00000C0000000000000001 /* TrackDetailView.swift in Sources */,
 				AA00000E0000000000000001 /* RidePosterView.swift in Sources */,
+				AA00000F0000000000000001 /* WeatherService.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

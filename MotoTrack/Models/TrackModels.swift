@@ -374,6 +374,33 @@ struct AutoCalibrationReport: Codable, Equatable {
     var summary: String
 }
 
+struct RideWeatherSnapshot: Codable, Equatable {
+    var district: String?
+    var city: String?
+    var temperatureC: Double
+    var windSpeedKmh: Double
+    var precipitationMm: Double
+    var weatherCode: Int
+    var conditionText: String
+    var badgeTitle: String
+    var isSevere: Bool
+    var updatedAt: Date
+
+    var regionName: String {
+        if let d = district, !d.isEmpty { return d }
+        if let c = city, !c.isEmpty { return c }
+        return ""
+    }
+
+    var shortDisplay: String {
+        let temp = "\(Int(round(temperatureC)))°C"
+        if regionName.isEmpty {
+            return "\(temp) \(conditionText)"
+        }
+        return "\(regionName) · \(temp) \(conditionText)"
+    }
+}
+
 struct TrackSession: Codable, Identifiable, Equatable {
     var id: UUID = UUID()
     var name: String
@@ -381,6 +408,7 @@ struct TrackSession: Codable, Identifiable, Equatable {
     var endTime: Date?
     var mountOrientation: MountOrientation = .portrait
     var invertRoll: Bool = false
+    var weather: RideWeatherSnapshot? = nil
     var points: [TrackPoint] = []
     var waypoints: [TrackWaypoint] = []
 

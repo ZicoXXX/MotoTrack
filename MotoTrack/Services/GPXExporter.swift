@@ -61,6 +61,17 @@ enum GPXExporter {
               <moto:refQuat x="\(fmt(report.referenceQuaternion.x, 6))" y="\(fmt(report.referenceQuaternion.y, 6))" z="\(fmt(report.referenceQuaternion.z, 6))" w="\(fmt(report.referenceQuaternion.w, 6))"/>
               <moto:refSegmentDuration>\(fmt(report.segmentDuration, 2))</moto:refSegmentDuration>
               <moto:refSampleCount>\(report.sampleCount)</moto:refSampleCount>
+        """
+        if let w = session.weather {
+            xml += """
+                  <moto:district>\(escapeXML(w.regionName))</moto:district>
+                  <moto:weather>\(escapeXML(w.conditionText))</moto:weather>
+                  <moto:tempC>\(fmt(w.temperatureC, 1))</moto:tempC>
+                  <moto:weatherBadge>\(escapeXML(w.badgeTitle))</moto:weatherBadge>
+                  <moto:severeWeather>\(w.isSevere ? "true" : "false")</moto:severeWeather>
+            """
+        }
+        xml += """
             </extensions>
           </metadata>
         """

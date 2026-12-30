@@ -5,6 +5,7 @@ struct MotoTrackApp: App {
     @StateObject private var motionService = MotionAndCalibrationService()
     @StateObject private var trackStore = TrackStore()
     @StateObject private var locationService = LocationTrackerService()
+    @StateObject private var weatherService = WeatherService()
 
     var body: some Scene {
         WindowGroup {
@@ -12,9 +13,10 @@ struct MotoTrackApp: App {
                 .environmentObject(motionService)
                 .environmentObject(locationService)
                 .environmentObject(trackStore)
+                .environmentObject(weatherService)
                 .preferredColorScheme(.dark)
                 .onAppear {
-                    locationService.bind(motionService: motionService, trackStore: trackStore)
+                    locationService.bind(motionService: motionService, trackStore: trackStore, weatherService: weatherService)
                     motionService.startUpdates()
                     locationService.requestAuthorizationAndStartMonitoring()
                 }

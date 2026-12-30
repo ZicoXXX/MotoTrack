@@ -3,6 +3,7 @@ import SwiftUI
 struct DashboardView: View {
     @EnvironmentObject private var motionService: MotionAndCalibrationService
     @EnvironmentObject private var locationService: LocationTrackerService
+    @EnvironmentObject private var weatherService: WeatherService
 
     @State private var stealthMode = false
     @State private var showStopConfirm = false
@@ -62,17 +63,42 @@ struct DashboardView: View {
     private var dashboardContent: some View {
         VStack(spacing: 16) {
             // Top Status Bar
-            HStack {
-                accuracyBadge
-                Spacer()
-                Button {
-                    stealthMode = true
-                } label: {
-                    Image(systemName: "moon.fill")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .padding(8)
-                        .background(Color.white.opacity(0.08), in: Circle())
+            VStack(spacing: 6) {
+                HStack {
+                    accuracyBadge
+                    Spacer()
+                    Button {
+                        stealthMode = true
+                    } label: {
+                        Image(systemName: "moon.fill")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .padding(8)
+                            .background(Color.white.opacity(0.08), in: Circle())
+                    }
+                }
+
+                if let w = weatherService.currentWeather {
+                    HStack {
+                        HStack(spacing: 5) {
+                            if w.isSevere {
+                                Image(systemName: "exclamationmark.triangle.fill")
+                                    .font(.caption2)
+                                    .foregroundStyle(.orange)
+                            } else {
+                                Image(systemName: "cloud.sun.fill")
+                                    .font(.caption2)
+                                    .foregroundStyle(.cyan)
+                            }
+                            Text(w.isSevere ? "\(w.shortDisplay) · \(w.badgeTitle)" : w.shortDisplay)
+                                .font(.caption2.weight(.medium))
+                                .foregroundStyle(w.isSevere ? .orange : .white.opacity(0.82))
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background((w.isSevere ? Color.orange.opacity(0.18) : Color.white.opacity(0.08)), in: Capsule())
+                        Spacer()
+                    }
                 }
             }
             .padding(.horizontal)

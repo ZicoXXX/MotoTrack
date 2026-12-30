@@ -31,6 +31,7 @@ final class LocationTrackerService: NSObject, ObservableObject, CLLocationManage
     private let locationManager = CLLocationManager()
     private weak var motionService: MotionAndCalibrationService?
     private weak var trackStore: TrackStore?
+    private weak var weatherService: WeatherService?
 
     private var lastSampleTime: Date?
     private var lastBaroRelAlt: Double?
@@ -52,9 +53,10 @@ final class LocationTrackerService: NSObject, ObservableObject, CLLocationManage
         authorizationStatus = locationManager.authorizationStatus
     }
 
-    func bind(motionService: MotionAndCalibrationService, trackStore: TrackStore) {
+    func bind(motionService: MotionAndCalibrationService, trackStore: TrackStore, weatherService: WeatherService? = nil) {
         self.motionService = motionService
         self.trackStore = trackStore
+        self.weatherService = weatherService
     }
 
     func requestAuthorizationAndStartMonitoring() {
@@ -93,7 +95,8 @@ final class LocationTrackerService: NSObject, ObservableObject, CLLocationManage
             name: name,
             startTime: Date(),
             mountOrientation: orientation,
-            invertRoll: invert
+            invertRoll: invert,
+            weather: weatherService?.currentWeather
         )
         motionService?.resetPeaks()
         motionService?.resetBarometerBaseline()
@@ -227,6 +230,14 @@ final class LocationTrackerService: NSObject, ObservableObject, CLLocationManage
 
         let fused = updateFusedElevation(gpsAltitude: loc.altitude, verticalAccuracy: loc.verticalAccuracy)
         currentFusedElevation = fused
+
+        weatherService?.updateIfNeeded(location: loc) { [weak self] snapshot in
+            guard let self, var active = self.activeSession else { return }
+            if active.weather == nil || snapshot.isSevere || !(active.weather?.isSevere ?? false) {
+                active.weather = snapshot
+                self.activeSession = active
+            }
+        }
 
         guard recordingState == .recording, var session = activeSession else { return }
 

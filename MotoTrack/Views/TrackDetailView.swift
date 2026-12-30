@@ -79,6 +79,28 @@ struct TrackDetailView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 16))
                 .padding(.horizontal)
 
+                // Weather & District Badge (if recorded)
+                if let w = session.weather {
+                    HStack(spacing: 8) {
+                        Image(systemName: w.isSevere ? "exclamationmark.triangle.fill" : "cloud.sun.fill")
+                            .foregroundStyle(w.isSevere ? .orange : .cyan)
+                        Text(w.shortDisplay)
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(.white.opacity(0.9))
+                        Spacer()
+                        Text(w.badgeTitle)
+                            .font(.caption2.weight(.bold))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background((w.isSevere ? Color.orange : Color.cyan).opacity(0.22), in: Capsule())
+                            .foregroundStyle(w.isSevere ? .orange : .cyan)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
+                    .padding(.horizontal)
+                }
+
                 // Key Stats
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
                     MetricTile(title: "总里程", value: String(format: "%.2f km", session.totalDistanceMeters / 1000.0), icon: "road.lanes")
