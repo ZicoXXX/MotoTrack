@@ -17,7 +17,14 @@ struct DashboardView: View {
             if stealthMode {
                 stealthOverlay
             } else {
-                dashboardContent
+                GeometryReader { geo in
+                    let isLandscape = geo.size.width > geo.size.height
+                    if isLandscape {
+                        landscapeDashboard(size: geo.size)
+                    } else {
+                        portraitDashboard
+                    }
+                }
             }
         }
         .alert("添加标记点", isPresented: $showWaypointAlert) {
@@ -60,71 +67,50 @@ struct DashboardView: View {
         }
     }
 
-    private var dashboardContent: some View {
-        VStack(spacing: 16) {
+    private var portraitDashboard: some View {
+        VStack(spacing: 10) {
             // Top Status Bar
-            VStack(spacing: 6) {
+            VStack(spacing: 5) {
                 HStack {
                     accuracyBadge
                     Spacer()
-                    Button {
-                        stealthMode = true
-                    } label: {
-                        Image(systemName: "moon.fill")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .padding(8)
-                            .background(Color.white.opacity(0.08), in: Circle())
-                    }
+                    stealthButton
                 }
 
                 if let w = weatherService.currentWeather {
                     HStack {
-                        HStack(spacing: 5) {
-                            if w.isSevere {
-                                Image(systemName: "exclamationmark.triangle.fill")
-                                    .font(.caption2)
-                                    .foregroundStyle(.orange)
-                            } else {
-                                Image(systemName: "cloud.sun.fill")
-                                    .font(.caption2)
-                                    .foregroundStyle(.cyan)
-                            }
-                            Text(w.isSevere ? "\(w.shortDisplay) · \(w.badgeTitle)" : w.shortDisplay)
-                                .font(.caption2.weight(.medium))
-                                .foregroundStyle(w.isSevere ? .orange : .white.opacity(0.82))
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-                        .background((w.isSevere ? Color.orange.opacity(0.18) : Color.white.opacity(0.08)), in: Capsule())
+                        weatherPill(w)
                         Spacer()
                     }
                 }
             }
             .padding(.horizontal)
-            .padding(.top, 8)
+            .padding(.top, 4)
 
             // Lean Angle Gauge
             LeanAngleGauge(
                 angle: motionService.leanAngle,
                 peakLeft: motionService.peakLeftLean,
-                peakRight: motionService.peakRightLean
+                peakRight: motionService.peakRightLean,
+                isCompact: false
             )
-            .frame(height: 190)
+            .frame(height: 158)
             .padding(.horizontal)
 
             // Big Speed Display
-            VStack(spacing: 2) {
+            VStack(spacing: 0) {
                 Text(String(format: "%.0f", locationService.currentSpeedKmh))
-                    .font(.system(size: 80, weight: .bold, design: .rounded).monospacedDigit())
+                    .font(.system(size: 68, weight: .bold, design: .rounded).monospacedDigit())
                     .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
                 Text("km/h")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.orange)
             }
 
             // Telemetry Grid
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
+            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
                 MetricTile(
                     title: "融合海拔",
                     value: String(format: "%.1f m", locationService.currentFusedElevation),
@@ -164,7 +150,8 @@ struct DashboardView: View {
                 gLon: motionService.gLon,
                 peakLat: motionService.peakGLat,
                 peakAccel: motionService.peakGLonAccel,
-                peakBrake: motionService.peakGLonBrake
+                peakBrake: motionService.peakGLonBrake,
+                isCompact: false
             )
             .padding(.horizontal)
             .onTapGesture {
@@ -173,11 +160,151 @@ struct DashboardView: View {
 
             Spacer(minLength: 4)
 
-            // Quick Actions
-            controlsBar
+            // Quick Actions (kept well clear of iOS floating glass TabBar)
+            controlsBar(height: 52)
                 .padding(.horizontal)
-                .padding(.bottom, 12)
+                .padding(.bottom, 18)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func landscapeDashboard(size: CGSize) -> some View {
+        VStack(spacing: 8) {
+            // Slim inline top bar
+            HStack(spacing: 8) {
+                accuracyBadge
+                if let w = weatherService.currentWeather {
+                    weatherPill(w)
+                }
+                Spacer()
+                stealthButton
+            }
+            .padding(.horizontal, 12)
+            .padding(.top, 4)
+
+            HStack(alignment: .center, spacing: 12) {
+                // Left column: Lean gauge + Speed & compact G-meter
+                VStack(spacing: 8) {
+                    LeanAngleGauge(
+                        angle: motionService.leanAngle,
+                        peakLeft: motionService.peakLeftLean,
+                        peakRight: motionService.peakRightLean,
+                        isCompact: true
+                    )
+                    .frame(height: min(142, max(112, size.height * 0.43)))
+
+                    HStack(spacing: 10) {
+                        VStack(spacing: 0) {
+                            Text(String(format: "%.0f", locationService.currentSpeedKmh))
+                                .font(.system(size: 52, weight: .bold, design: .rounded).monospacedDigit())
+                                .foregroundStyle(.white)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.6)
+                            Text("km/h")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.orange)
+                        }
+                        .frame(minWidth: 96)
+
+                        GMeterCard(
+                            gLat: motionService.gLat,
+                            gLon: motionService.gLon,
+                            peakLat: motionService.peakGLat,
+                            peakAccel: motionService.peakGLonAccel,
+                            peakBrake: motionService.peakGLonBrake,
+                            isCompact: true
+                        )
+                        .onTapGesture {
+                            motionService.resetPeaks()
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity)
+
+                // Right column: 2x3 telemetry grid + thumb-friendly controls
+                VStack(spacing: 8) {
+                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 7) {
+                        MetricTile(
+                            title: "融合海拔",
+                            value: String(format: "%.1f m", locationService.currentFusedElevation),
+                            icon: "mountain.2.fill",
+                            isCompact: true
+                        )
+                        MetricTile(
+                            title: "航向 / 朝向",
+                            value: headingText,
+                            icon: "location.north.fill",
+                            isCompact: true
+                        )
+                        MetricTile(
+                            title: "俯仰角",
+                            value: String(format: "%+.1f°", motionService.pitchAngle),
+                            icon: "angle",
+                            isCompact: true
+                        )
+                        MetricTile(
+                            title: "里程",
+                            value: String(format: "%.2f km", locationService.liveDistanceMeters / 1000.0),
+                            icon: "point.topleft.down.curvedto.point.bottomright.up",
+                            isCompact: true
+                        )
+                        MetricTile(
+                            title: "累计爬升",
+                            value: String(format: "+%.0f m", locationService.liveElevationGain),
+                            icon: "arrow.up.right",
+                            isCompact: true
+                        )
+                        MetricTile(
+                            title: "时长 / 点数",
+                            value: "\(formatDuration(locationService.elapsedSeconds)) · \(locationService.livePointCount)",
+                            icon: "timer",
+                            isCompact: true
+                        )
+                    }
+
+                    Spacer(minLength: 2)
+
+                    controlsBar(height: 48)
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .padding(.horizontal, 12)
+            .padding(.bottom, 10)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var stealthButton: some View {
+        Button {
+            stealthMode = true
+        } label: {
+            Image(systemName: "moon.fill")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .padding(8)
+                .background(Color.white.opacity(0.08), in: Circle())
+        }
+    }
+
+    private func weatherPill(_ w: RideWeatherSnapshot) -> some View {
+        HStack(spacing: 5) {
+            if w.isSevere {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.caption2)
+                    .foregroundStyle(.orange)
+            } else {
+                Image(systemName: "cloud.sun.fill")
+                    .font(.caption2)
+                    .foregroundStyle(.cyan)
+            }
+            Text(w.isSevere ? "\(w.shortDisplay) · \(w.badgeTitle)" : w.shortDisplay)
+                .font(.caption2.weight(.medium))
+                .foregroundStyle(w.isSevere ? .orange : .white.opacity(0.82))
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 4)
+        .background((w.isSevere ? Color.orange.opacity(0.18) : Color.white.opacity(0.08)), in: Capsule())
     }
 
     private var accuracyBadge: some View {
@@ -216,20 +343,20 @@ struct DashboardView: View {
         .background(Color.white.opacity(0.08), in: Capsule())
     }
 
-    private var controlsBar: some View {
+    private func controlsBar(height: CGFloat = 52) -> some View {
         HStack(spacing: 12) {
             switch locationService.recordingState {
             case .idle:
                 Button {
                     motionService.startManualCalibration()
                 } label: {
-                    VStack(spacing: 4) {
+                    VStack(spacing: 3) {
                         Image(systemName: motionService.isManualCalibrating ? "hourglass" : "scope")
                         Text(motionService.isManualCalibrating ? "校准中" : "归零")
                             .font(.caption2)
                     }
-                    .frame(width: 68, height: 58)
-                    .background(Color.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 16))
+                    .frame(width: 66, height: height)
+                    .background(Color.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 15))
                     .foregroundStyle(.white)
                 }
                 .disabled(motionService.isManualCalibrating)
@@ -242,8 +369,8 @@ struct DashboardView: View {
                         Text("开始记录")
                             .fontWeight(.bold)
                     }
-                    .frame(maxWidth: .infinity, minHeight: 58)
-                    .background(.orange, in: RoundedRectangle(cornerRadius: 16))
+                    .frame(maxWidth: .infinity, minHeight: height)
+                    .background(.orange, in: RoundedRectangle(cornerRadius: 15))
                     .foregroundStyle(.black)
                 }
 
@@ -251,13 +378,13 @@ struct DashboardView: View {
                 Button {
                     showWaypointAlert = true
                 } label: {
-                    VStack(spacing: 4) {
+                    VStack(spacing: 3) {
                         Image(systemName: "mappin.and.ellipse")
                         Text("打点")
                             .font(.caption2)
                     }
-                    .frame(width: 68, height: 58)
-                    .background(Color.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 16))
+                    .frame(width: 66, height: height)
+                    .background(Color.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 15))
                     .foregroundStyle(.cyan)
                 }
 
@@ -269,21 +396,21 @@ struct DashboardView: View {
                         Text("暂停")
                             .fontWeight(.bold)
                     }
-                    .frame(maxWidth: .infinity, minHeight: 58)
-                    .background(Color.yellow, in: RoundedRectangle(cornerRadius: 16))
+                    .frame(maxWidth: .infinity, minHeight: height)
+                    .background(Color.yellow, in: RoundedRectangle(cornerRadius: 15))
                     .foregroundStyle(.black)
                 }
 
                 Button {
                     showStopConfirm = true
                 } label: {
-                    VStack(spacing: 4) {
+                    VStack(spacing: 3) {
                         Image(systemName: "stop.fill")
                         Text("结束")
                             .font(.caption2)
                     }
-                    .frame(width: 68, height: 58)
-                    .background(Color.red.opacity(0.85), in: RoundedRectangle(cornerRadius: 16))
+                    .frame(width: 66, height: height)
+                    .background(Color.red.opacity(0.85), in: RoundedRectangle(cornerRadius: 15))
                     .foregroundStyle(.white)
                 }
 
@@ -296,8 +423,8 @@ struct DashboardView: View {
                         Text("继续")
                             .fontWeight(.bold)
                     }
-                    .frame(maxWidth: .infinity, minHeight: 58)
-                    .background(.green, in: RoundedRectangle(cornerRadius: 16))
+                    .frame(maxWidth: .infinity, minHeight: height)
+                    .background(.green, in: RoundedRectangle(cornerRadius: 15))
                     .foregroundStyle(.black)
                 }
 
@@ -309,8 +436,8 @@ struct DashboardView: View {
                         Text("保存")
                             .fontWeight(.bold)
                     }
-                    .frame(width: 110, height: 58)
-                    .background(.red, in: RoundedRectangle(cornerRadius: 16))
+                    .frame(width: 106, height: height)
+                    .background(.red, in: RoundedRectangle(cornerRadius: 15))
                     .foregroundStyle(.white)
                 }
             }
@@ -343,16 +470,21 @@ struct LeanAngleGauge: View {
     let angle: Double
     let peakLeft: Double
     let peakRight: Double
+    var isCompact: Bool = false
 
     private let maxDisplayAngle: Double = 60
 
     var body: some View {
-        VStack(spacing: 8) {
+        let arcWidth: CGFloat = isCompact ? 176 : 210
+        let arcHeight: CGFloat = isCompact ? 88 : 105
+        let lineWidth: CGFloat = isCompact ? 13 : 15
+
+        VStack(spacing: isCompact ? 4 : 6) {
             ZStack {
                 // Arc background
                 ArcShape(startAngle: .degrees(180), endAngle: .degrees(360))
-                    .stroke(Color.white.opacity(0.14), style: StrokeStyle(lineWidth: 16, lineCap: .round))
-                    .frame(width: 240, height: 120)
+                    .stroke(Color.white.opacity(0.14), style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                    .frame(width: arcWidth, height: arcHeight)
 
                 // Active lean arc
                 let clamped = max(-maxDisplayAngle, min(maxDisplayAngle, angle))
@@ -363,41 +495,42 @@ struct LeanAngleGauge: View {
                 ArcShape(startAngle: .degrees(startDeg), endAngle: .degrees(endDeg))
                     .stroke(
                         abs(clamped) > 40 ? Color.red : (abs(clamped) > 25 ? Color.orange : Color.cyan),
-                        style: StrokeStyle(lineWidth: 16, lineCap: .round)
+                        style: StrokeStyle(lineWidth: lineWidth, lineCap: .round)
                     )
-                    .frame(width: 240, height: 120)
+                    .frame(width: arcWidth, height: arcHeight)
 
                 // Center tick
                 Rectangle()
                     .fill(Color.white.opacity(0.8))
-                    .frame(width: 3, height: 22)
-                    .offset(y: -60)
+                    .frame(width: 3, height: isCompact ? 18 : 20)
+                    .offset(y: -arcHeight / 2)
 
                 // Angle readout
-                VStack(spacing: 2) {
+                VStack(spacing: 1) {
                     Text(String(format: "%.1f°", abs(angle)))
-                        .font(.system(size: 38, weight: .bold, design: .rounded).monospacedDigit())
+                        .font(.system(size: isCompact ? 28 : 34, weight: .bold, design: .rounded).monospacedDigit())
                         .foregroundStyle(.white)
                     Text(angle < -1 ? "左压弯" : (angle > 1 ? "右压弯" : "直立"))
-                        .font(.caption.weight(.semibold))
+                        .font(.caption2.weight(.semibold))
                         .foregroundStyle(.secondary)
                 }
-                .offset(y: 12)
+                .offset(y: isCompact ? 10 : 12)
             }
 
             HStack {
                 Label(String(format: "L %.1f°", peakLeft), systemImage: "arrow.turn.up.left")
-                    .font(.caption.monospacedDigit())
+                    .font(.caption2.monospacedDigit())
                     .foregroundStyle(.cyan)
                 Spacer()
                 Label(String(format: "R %.1f°", peakRight), systemImage: "arrow.turn.up.right")
-                    .font(.caption.monospacedDigit())
+                    .font(.caption2.monospacedDigit())
                     .foregroundStyle(.orange)
             }
-            .padding(.horizontal, 28)
+            .padding(.horizontal, isCompact ? 18 : 26)
         }
-        .padding(.vertical, 12)
-        .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 20))
+        .padding(.vertical, isCompact ? 7 : 9)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: isCompact ? 16 : 20))
     }
 }
 
@@ -418,9 +551,10 @@ struct MetricTile: View {
     let title: String
     let value: String
     let icon: String
+    var isCompact: Bool = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: isCompact ? 3 : 4) {
             HStack(spacing: 4) {
                 Image(systemName: icon)
                     .font(.caption2)
@@ -428,15 +562,17 @@ struct MetricTile: View {
                 Text(title)
                     .font(.caption2)
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
             Text(value)
                 .font(.subheadline.weight(.semibold).monospacedDigit())
                 .foregroundStyle(.white)
                 .lineLimit(1)
-                .minimumScaleFactor(0.75)
+                .minimumScaleFactor(0.72)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(10)
+        .padding(.horizontal, isCompact ? 8 : 10)
+        .padding(.vertical, isCompact ? 7 : 8)
         .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
     }
 }
@@ -447,12 +583,14 @@ struct GMeterCard: View {
     let peakLat: Double
     let peakAccel: Double
     let peakBrake: Double
+    var isCompact: Bool = false
 
     private let maxG: Double = 1.0
-    private let dialSize: CGFloat = 68
 
     var body: some View {
-        HStack(spacing: 14) {
+        let dialSize: CGFloat = isCompact ? 50 : 60
+
+        HStack(spacing: isCompact ? 10 : 14) {
             ZStack {
                 Circle()
                     .stroke(Color.white.opacity(0.16), lineWidth: 1.5)
@@ -471,17 +609,17 @@ struct GMeterCard: View {
                 let ny = max(-1.0, min(1.0, gLon / maxG))
                 let mag = min(1.0, hypot(nx, ny))
                 let scale = hypot(nx, ny) > 1e-6 ? mag / hypot(nx, ny) : 0
-                let dotR = (dialSize / 2) - 6
+                let dotR = (dialSize / 2) - 5
 
                 Circle()
                     .fill(mag > 0.6 ? Color.red : (mag > 0.3 ? Color.orange : Color.cyan))
-                    .frame(width: 10, height: 10)
+                    .frame(width: isCompact ? 8 : 10, height: isCompact ? 8 : 10)
                     .offset(x: nx * scale * dotR, y: -ny * scale * dotR)
             }
 
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: isCompact ? 4 : 5) {
                 HStack {
-                    Label("实时 G 值", systemImage: "gauge.with.dots.needle.33percent")
+                    Label(isCompact ? "G 值" : "实时 G 值", systemImage: "gauge.with.dots.needle.33percent")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.white.opacity(0.9))
                     Spacer()
@@ -490,37 +628,54 @@ struct GMeterCard: View {
                         .foregroundStyle(.orange)
                 }
 
-                HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("横向")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                        Text(String(format: "%+.2f", gLat))
-                            .font(.caption.weight(.semibold).monospacedDigit())
+                if isCompact {
+                    HStack(spacing: 8) {
+                        Text(String(format: "横 %+.2f", gLat))
+                            .font(.caption2.weight(.semibold).monospacedDigit())
                             .foregroundStyle(.cyan)
-                    }
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("纵向")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                        Text(String(format: "%+.2f", gLon))
-                            .font(.caption.weight(.semibold).monospacedDigit())
+                        Text(String(format: "纵 %+.2f", gLon))
+                            .font(.caption2.weight(.semibold).monospacedDigit())
                             .foregroundStyle(.orange)
+                        Spacer()
                     }
-                    Spacer()
-                    VStack(alignment: .trailing, spacing: 2) {
-                        Text(String(format: "峰值 横%.2f", peakLat))
-                            .font(.caption2.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                        Text(String(format: "加%.2f / 刹%.2f", peakAccel, peakBrake))
-                            .font(.caption2.monospacedDigit())
-                            .foregroundStyle(.secondary)
+                    Text(String(format: "峰 横%.2f · 加%.2f/刹%.2f", peakLat, peakAccel, peakBrake))
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                } else {
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("横向")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                            Text(String(format: "%+.2f", gLat))
+                                .font(.caption.weight(.semibold).monospacedDigit())
+                                .foregroundStyle(.cyan)
+                        }
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("纵向")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                            Text(String(format: "%+.2f", gLon))
+                                .font(.caption.weight(.semibold).monospacedDigit())
+                                .foregroundStyle(.orange)
+                        }
+                        Spacer()
+                        VStack(alignment: .trailing, spacing: 2) {
+                            Text(String(format: "峰值 横%.2f", peakLat))
+                                .font(.caption2.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                            Text(String(format: "加%.2f / 刹%.2f", peakAccel, peakBrake))
+                                .font(.caption2.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                        }
                     }
                 }
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 16))
+        .padding(.horizontal, isCompact ? 10 : 12)
+        .padding(.vertical, isCompact ? 8 : 9)
+        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: isCompact ? 14 : 16))
     }
 }

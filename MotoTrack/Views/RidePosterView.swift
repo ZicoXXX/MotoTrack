@@ -132,50 +132,120 @@ struct RiderPersonaSummary {
         "INFJ": MBTIProfile(title: "夜风诗人", keyword: "夜风", desc: ["内敛而深情，偏爱安静路段与长距离放空，", "把城市的喧嚣留在身后，独自穿行在光影里。"], quote: "车灯照亮的前方十米，就是今晚的全部宇宙。", focus: "endure")
     ]
 
+    private static func movingAverage3(_ values: [Double]) -> [Double] {
+        let n = values.count
+        guard n > 2 else { return values }
+        return (0..<n).map { i in
+            let lo = max(0, i - 1)
+            let hi = min(n - 1, i + 1)
+            var sum = 0.0
+            for j in lo...hi { sum += values[j] }
+            return sum / Double(hi - lo + 1)
+        }
+    }
+
+    private static func percentile(_ values: [Double], _ q: Double) -> Double {
+        guard !values.isEmpty else { return 0 }
+        let sorted = values.sorted()
+        let idx = min(sorted.count - 1, max(0, Int(q * Double(sorted.count))))
+        return sorted[idx]
+    }
+
+    private static func clamp(_ value: Double, _ lo: Double = 0.10, _ hi: Double = 1.0) -> Double {
+        min(hi, max(lo, value))
+    }
+
     static func analyze(session: TrackSession, points: [TrackPoint]) -> RiderPersonaSummary {
         let valid = points.isEmpty ? session.points : points
         let distKm = session.totalDistanceMeters / 1000.0
         let durSec = max(0, session.duration)
+        let durMin = durSec / 60.0
         let mm = Int(durSec) / 60
         let ss = Int(durSec) % 60
         let durStr = String(format: "%02d:%02d", mm, ss)
         let elevGain = session.totalElevationGain
-        let maxSpd = valid.map(\.speedKmh).max() ?? 0
-        let maxLeft = abs(min(0, valid.map(\.attitude.roll).min() ?? 0))
-        let maxRight = max(0, valid.map(\.attitude.roll).max() ?? 0)
+
+        // 3-point moving average smoothing suppresses single-frame pothole/engine spikes
+        let smoothRolls = movingAverage3(valid.map { $0.attitude.roll })
+        let smoothGLats = movingAverage3(valid.map { $0.attitude.gLat })
+        let smoothGLons = movingAverage3(valid.map { $0.attitude.gLon })
+        let smoothGMags = zip(smoothGLats, smoothGLons).map { hypot($0, $1) }
+        let speeds = valid.map(\.speedKmh)
+        let movingSpeeds = speeds.filter { $0 >= 5.0 }
+
+        let maxSpd = speeds.max() ?? 0
+        let p95Spd = percentile(speeds, 0.95)
+        let avgMovingSpd = movingSpeeds.isEmpty ? 0 : (movingSpeeds.reduce(0, +) / Double(movingSpeeds.count))
+
+        let absRolls = smoothRolls.map { abs($0) }
+        let maxLeft = abs(min(0, smoothRolls.min() ?? 0))
+        let maxRight = max(0, smoothRolls.max() ?? 0)
         let maxLean = max(maxLeft, maxRight)
-        let peakG = valid.map { hypot($0.attitude.gLat, $0.attitude.gLon) }.max() ?? 0
+        let p95Lean = percentile(absRolls, 0.95)
+
+        let peakG = smoothGMags.max() ?? 0
+        let p99G = percentile(smoothGMags, 0.99)
+        let peakAccel = max(0, smoothGLons.max() ?? 0)
+        let peakBrake = abs(min(0, smoothGLons.min() ?? 0))
+        let peakLon = max(peakAccel, peakBrake)
 
         var rollDeltaSum = 0.0
+        var gDeltaSum = 0.0
         if valid.count > 1 {
             for i in 1..<valid.count {
-                rollDeltaSum += abs(valid[i].attitude.roll - valid[i - 1].attitude.roll)
+                rollDeltaSum += abs(smoothRolls[i] - smoothRolls[i - 1])
+                gDeltaSum += hypot(smoothGLats[i] - smoothGLats[i - 1], smoothGLons[i] - smoothGLons[i - 1])
             }
         }
         let avgRollDelta = valid.count > 1 ? rollDeltaSum / Double(valid.count - 1) : 0
+        let avgGDelta = valid.count > 1 ? gDeltaSum / Double(valid.count - 1) : 0
 
-        let leftCorners = countCornerEvents(in: valid, isLeft: true, threshold: 8.0)
-        let rightCorners = countCornerEvents(in: valid, isLeft: false, threshold: 8.0)
-        let leftPts = valid.filter { $0.attitude.roll <= -8.0 }.count
-        let rightPts = valid.filter { $0.attitude.roll >= 8.0 }.count
-        let leanPct = valid.isEmpty ? 0 : Int(round(Double(leftPts + rightPts) / Double(valid.count) * 100.0))
+        let leftCorners = countCornerEvents(in: smoothRolls, isLeft: true, threshold: 8.0)
+        let rightCorners = countCornerEvents(in: smoothRolls, isLeft: false, threshold: 8.0)
+        let leftPts = smoothRolls.filter { $0 <= -8.0 }.count
+        let rightPts = smoothRolls.filter { $0 >= 8.0 }.count
+        let leanRatio = valid.isEmpty ? 0 : Double(leftPts + rightPts) / Double(valid.count)
+        let leanPct = Int(round(leanRatio * 100.0))
 
         let avgDt = valid.count > 1 ? max(0.2, durSec / Double(valid.count - 1)) : 1.0
         let leftSecs = Int(round(Double(leftPts) * avgDt))
         let rightSecs = Int(round(Double(rightPts) * avgDt))
 
-        // 5-dimension normalized scores (0.15 ... 1.0)
-        let sLean = min(1.0, max(0.15, maxLean / 40.0))
-        let sBurst = min(1.0, max(0.15, peakG / 0.60))
-        let sSpeed = min(1.0, max(0.15, maxSpd / 90.0))
-        let sEndure = min(1.0, max(0.15, distKm / 20.0))
-        let sSmooth = min(1.0, max(0.20, 1.0 - (avgRollDelta / 12.0)))
+        // 5-dimension multi-signal weighted scores (calibrated for real motorcycle telemetry)
+        // 压弯: 峰值倾角 50% + 弯道占比 30% + P95 持续倾角 20%
+        let sLean = clamp(
+            0.50 * min(1.0, maxLean / 45.0) +
+            0.30 * min(1.0, leanRatio / 0.35) +
+            0.20 * min(1.0, p95Lean / 22.0)
+        )
+        // 爆发: 平滑峰值 G 45% + P99 持续 G 25% + 最大纵向加减速 30%
+        let sBurst = clamp(
+            0.45 * min(1.0, peakG / 0.90) +
+            0.25 * min(1.0, p99G / 0.55) +
+            0.30 * min(1.0, peakLon / 0.75)
+        )
+        // 极速: 极速 55% + P95 高速巡航 25% + 移动均速 20%
+        let sSpeed = clamp(
+            0.55 * min(1.0, maxSpd / 150.0) +
+            0.25 * min(1.0, p95Spd / 130.0) +
+            0.20 * min(1.0, avgMovingSpd / 100.0)
+        )
+        // 远行: 里程 60% + 时长 25% + 累计爬升 15%
+        let sEndure = clamp(
+            0.60 * min(1.0, distKm / 100.0) +
+            0.25 * min(1.0, durMin / 120.0) +
+            0.15 * min(1.0, elevGain / 800.0)
+        )
+        // 丝滑: 倾角变化平滑度 55% + 加减速 G 值变化平滑度 45%
+        let rollSmooth = clamp(1.0 - (avgRollDelta / 8.0), 0.15, 1.0)
+        let gSmooth = clamp(1.0 - (avgGDelta / 0.18), 0.15, 1.0)
+        let sSmooth = clamp(0.55 * rollSmooth + 0.45 * gSmooth, 0.15, 1.0)
 
-        // 4 MBTI axes computed from real telemetry
-        let isE = maxSpd >= 60.0 || peakG >= 0.40
-        let isS = maxLean >= 22.0 || leanPct >= 18
-        let isT = peakG >= 0.35 || (maxLean >= 25.0 && avgRollDelta >= 2.0)
-        let isJ = avgRollDelta <= 4.5
+        // 4 MBTI axes computed from smoothed real telemetry
+        let isE = maxSpd >= 100.0 || peakG >= 0.55
+        let isS = maxLean >= 24.0 || leanPct >= 15
+        let isT = peakG >= 0.48 || (maxLean >= 28.0 && avgRollDelta >= 1.8)
+        let isJ = avgRollDelta <= 2.5 && avgGDelta <= 0.08
         let mbtiCode = "\(isE ? "E" : "I")\(isS ? "S" : "N")\(isT ? "T" : "F")\(isJ ? "J" : "P")"
 
         let profile = mbtiProfiles[mbtiCode] ?? MBTIProfile(
@@ -254,7 +324,7 @@ struct RiderPersonaSummary {
         } else if maxRight - maxLeft >= 8.0 && maxLean >= 22.0 {
             tags.append(("右弯偏爱", false))
         }
-        if tags.count < 2 && peakG >= 0.45 {
+        if tags.count < 2 && peakG >= 0.55 {
             tags.append(("强加速/重刹", false))
         }
 
@@ -284,11 +354,11 @@ struct RiderPersonaSummary {
         )
     }
 
-    private static func countCornerEvents(in points: [TrackPoint], isLeft: Bool, threshold: Double) -> Int {
+    private static func countCornerEvents(in rolls: [Double], isLeft: Bool, threshold: Double) -> Int {
         var count = 0
         var inside = false
-        for p in points {
-            let hit = isLeft ? (p.attitude.roll <= -threshold) : (p.attitude.roll >= threshold)
+        for roll in rolls {
+            let hit = isLeft ? (roll <= -threshold) : (roll >= threshold)
             if hit && !inside {
                 count += 1
                 inside = true
@@ -554,7 +624,7 @@ struct RidePosterCanvas: View {
                     .foregroundStyle(.white.opacity(0.9))
                     .padding(.bottom, 8)
 
-                Text(displayName.isEmpty ? "MotoTrack · 骑行记忆" : "\(displayName)的骑行记忆")
+                Text(displayName.isEmpty ? "摩刻 · 骑行记忆" : "\(displayName)的骑行记忆")
                     .font(.system(size: 7.5))
                     .foregroundStyle(.white.opacity(0.62))
                     .padding(.bottom, 18)
@@ -739,85 +809,58 @@ struct RidePosterPreviewSheet: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 10) {
-                ZStack {
-                    RidePosterCanvas(
-                        session: session,
-                        points: points,
-                        riderName: riderName,
-                        avatarImage: avatarImage,
-                        backgroundImage: activeBackgroundImage,
-                        isCustomBackground: customBgImage != nil,
-                        routeColorMode: routeColorMode
-                    )
-                    .scaleEffect(0.80)
-                    .frame(width: 360 * 0.80, height: 640 * 0.80)
-                    .clipShape(RoundedRectangle(cornerRadius: 18))
-                    .shadow(color: .black.opacity(0.5), radius: 18, y: 8)
-                    .onLongPressGesture(minimumDuration: 0.45) {
-                        savePosterToPhotos()
-                    }
+            GeometryReader { geo in
+                let isLandscape = geo.size.width > geo.size.height
 
-                    if let saveToastText {
-                        Text(saveToastText)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 10)
-                            .background(.ultraThinMaterial, in: Capsule())
-                            .transition(.opacity.combined(with: .scale(scale: 0.92)))
-                    }
-                }
-                .animation(.easeInOut(duration: 0.2), value: saveToastText)
+                if isLandscape {
+                    HStack(spacing: 16) {
+                        posterPreviewCard(maxHeight: max(180, geo.size.height - 24), maxWidth: geo.size.width * 0.48)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-                Text("长按海报可直接保存到相册")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(PosterBackgroundPreset.allCases) { preset in
-                            let isSelected = (customBgImage == nil && selectedPreset == preset)
-                            Button {
-                                customBgImage = nil
-                                selectedPreset = preset
-                            } label: {
-                                Text(preset.displayName)
-                                    .font(.caption.weight(.semibold))
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 7)
-                                    .background(isSelected ? Color.orange : Color.white.opacity(0.12), in: Capsule())
-                                    .foregroundStyle(isSelected ? .black : .white)
-                            }
-                        }
-
-                        PhotosPicker(selection: $customBgPhotoItem, matching: .images) {
-                            Label("相册照片", systemImage: "photo")
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("背景风格")
                                 .font(.caption.weight(.semibold))
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 7)
-                                .background(customBgImage != nil ? Color.orange : Color.white.opacity(0.12), in: Capsule())
-                                .foregroundStyle(customBgImage != nil ? .black : .white)
-                        }
-                    }
-                    .padding(.horizontal)
-                }
+                                .foregroundStyle(.secondary)
 
-                Button {
-                    exportPosterPNG()
-                } label: {
-                    HStack {
-                        Image(systemName: "square.and.arrow.up")
-                        Text("分享 9:16 海报（1080×1920）")
-                            .fontWeight(.bold)
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 72), spacing: 8)], spacing: 8) {
+                                presetChips
+                            }
+
+                            Text("长按左侧海报可直接保存到相册")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+
+                            Spacer(minLength: 4)
+
+                            sharePosterButton
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.trailing, 8)
                     }
-                    .frame(maxWidth: .infinity, minHeight: 48)
-                    .background(.orange, in: RoundedRectangle(cornerRadius: 14))
-                    .foregroundStyle(.black)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                } else {
+                    VStack(spacing: 10) {
+                        posterPreviewCard(maxHeight: max(220, geo.size.height - 155), maxWidth: geo.size.width - 32)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                        Text("长按海报可直接保存到相册")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                presetChips
+                            }
+                            .padding(.horizontal)
+                        }
+
+                        sharePosterButton
+                            .padding(.horizontal)
+                    }
+                    .padding(.vertical, 8)
                 }
-                .padding(.horizontal)
             }
-            .padding(.vertical, 8)
             .background(Color.black.ignoresSafeArea())
             .navigationTitle("骑行人格海报")
             .navigationBarTitleDisplayMode(.inline)
@@ -850,6 +893,82 @@ struct RidePosterPreviewSheet: View {
             .sheet(item: $shareItem) { item in
                 ShareSheet(items: [item.url])
             }
+        }
+    }
+
+    private func posterPreviewCard(maxHeight: CGFloat, maxWidth: CGFloat) -> some View {
+        let scale = min(0.84, min(maxHeight / 640.0, maxWidth / 360.0))
+        return ZStack {
+            RidePosterCanvas(
+                session: session,
+                points: points,
+                riderName: riderName,
+                avatarImage: avatarImage,
+                backgroundImage: activeBackgroundImage,
+                isCustomBackground: customBgImage != nil,
+                routeColorMode: routeColorMode
+            )
+            .scaleEffect(scale)
+            .frame(width: 360 * scale, height: 640 * scale)
+            .clipShape(RoundedRectangle(cornerRadius: 18 * max(0.7, scale)))
+            .shadow(color: .black.opacity(0.5), radius: 18, y: 8)
+            .onLongPressGesture(minimumDuration: 0.45) {
+                savePosterToPhotos()
+            }
+
+            if let saveToastText {
+                Text(saveToastText)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(.ultraThinMaterial, in: Capsule())
+                    .transition(.opacity.combined(with: .scale(scale: 0.92)))
+            }
+        }
+        .animation(.easeInOut(duration: 0.2), value: saveToastText)
+    }
+
+    @ViewBuilder
+    private var presetChips: some View {
+        ForEach(PosterBackgroundPreset.allCases) { preset in
+            let isSelected = (customBgImage == nil && selectedPreset == preset)
+            Button {
+                customBgImage = nil
+                selectedPreset = preset
+            } label: {
+                Text(preset.displayName)
+                    .font(.caption.weight(.semibold))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .frame(maxWidth: .infinity)
+                    .background(isSelected ? Color.orange : Color.white.opacity(0.12), in: Capsule())
+                    .foregroundStyle(isSelected ? .black : .white)
+            }
+        }
+
+        PhotosPicker(selection: $customBgPhotoItem, matching: .images) {
+            Label("相册照片", systemImage: "photo")
+                .font(.caption.weight(.semibold))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(customBgImage != nil ? Color.orange : Color.white.opacity(0.12), in: Capsule())
+                .foregroundStyle(customBgImage != nil ? .black : .white)
+        }
+    }
+
+    private var sharePosterButton: some View {
+        Button {
+            exportPosterPNG()
+        } label: {
+            HStack {
+                Image(systemName: "square.and.arrow.up")
+                Text("分享 9:16 海报（1080×1920）")
+                    .fontWeight(.bold)
+            }
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .background(.orange, in: RoundedRectangle(cornerRadius: 14))
+            .foregroundStyle(.black)
         }
     }
 

@@ -31,6 +31,7 @@
 		AA0000170000000000000001 /* night.jpg in Resources */ = {isa = PBXBuildFile; fileRef = BB0000170000000000000001 /* night.jpg */; };
 		AA0000180000000000000001 /* noon.jpg in Resources */ = {isa = PBXBuildFile; fileRef = BB0000180000000000000001 /* noon.jpg */; };
 		AA0000190000000000000001 /* sunset.jpg in Resources */ = {isa = PBXBuildFile; fileRef = BB0000190000000000000001 /* sunset.jpg */; };
+		AA00001A0000000000000001 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = BB00001A0000000000000001 /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -60,6 +61,7 @@
 		BB0000170000000000000001 /* night.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = night.jpg; sourceTree = "<group>"; };
 		BB0000180000000000000001 /* noon.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = noon.jpg; sourceTree = "<group>"; };
 		BB0000190000000000000001 /* sunset.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = sunset.jpg; sourceTree = "<group>"; };
+		BB00001A0000000000000001 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -86,6 +88,7 @@
 			children = (
 				BB0000010000000000000001 /* MotoTrackApp.swift */,
 				BB00000D0000000000000001 /* Info.plist */,
+				BB00001A0000000000000001 /* Assets.xcassets */,
 				DD0000030000000000000001 /* Models */,
 				DD0000040000000000000001 /* Services */,
 				DD0000050000000000000001 /* Views */,
@@ -222,6 +225,7 @@
 				AA0000170000000000000001 /* night.jpg in Resources */,
 				AA0000180000000000000001 /* noon.jpg in Resources */,
 				AA0000190000000000000001 /* sunset.jpg in Resources */,
+				AA00001A0000000000000001 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -294,11 +298,12 @@
 		FF0000050000000000000001 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 4;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = MotoTrack/Info.plist;
-				MARKETING_VERSION = 0.01.002;
+				MARKETING_VERSION = 0.02.000;
 				PRODUCT_BUNDLE_IDENTIFIER = com.local.mototrack;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -312,11 +317,12 @@
 		FF0000060000000000000001 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 4;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = MotoTrack/Info.plist;
-				MARKETING_VERSION = 0.01.002;
+				MARKETING_VERSION = 0.02.000;
 				PRODUCT_BUNDLE_IDENTIFIER = com.local.mototrack;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";

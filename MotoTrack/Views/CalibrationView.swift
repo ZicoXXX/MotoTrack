@@ -185,7 +185,7 @@ struct CalibrationView: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         Spacer()
-                        Text("v\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.01.002")")
+                        Text("v\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.02.000")")
                             .font(.caption.monospacedDigit())
                             .foregroundStyle(.secondary)
                     }
