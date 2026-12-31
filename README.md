@@ -17,7 +17,7 @@ MotoTrack/
 ├── MotoTrack/                 # iOS 原生源码（SwiftUI + CoreMotion + CoreLocation + Assets）
 ├── MotoTrack.xcodeproj/       # Xcode 工程文件
 ├── .github/workflows/         # GitHub Actions 云端自动打包未签名 IPA 与 Release
-└── ROADMAP.md                 # 分阶段演进路线图
+└── ota-manifest.json          # GitHub 端 OTA 版本清单
 ```
 
 ## 获取与安装 IPA

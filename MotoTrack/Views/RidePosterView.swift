@@ -25,6 +25,17 @@ enum ImageDownsampler {
 
 enum PosterBackgroundPreset: String, CaseIterable, Identifiable {
     case auto
+    case glacier
+    case blizzard
+    case rain
+    case desert
+    case forest
+    case sakura
+    case highway
+    case street
+    case bridge
+    case overpass
+    case dirtRoad = "dirt_road"
     case mountain
     case coast
     case city
@@ -41,6 +52,17 @@ enum PosterBackgroundPreset: String, CaseIterable, Identifiable {
     var displayName: String {
         switch self {
         case .auto: return "自动"
+        case .glacier: return "冰川"
+        case .blizzard: return "暴雪"
+        case .rain: return "雨天"
+        case .desert: return "荒漠"
+        case .forest: return "迷雾"
+        case .sakura: return "花道"
+        case .highway: return "高速"
+        case .street: return "城市道路"
+        case .bridge: return "大桥"
+        case .overpass: return "城市高架"
+        case .dirtRoad: return "泥泞小路"
         case .mountain: return "山路"
         case .coast: return "海边"
         case .city: return "城市"
@@ -54,9 +76,12 @@ enum PosterBackgroundPreset: String, CaseIterable, Identifiable {
         }
     }
 
-    func resolvedResourceName(date: Date, elevRange: Double, leanPct: Int, maxEle: Double, avgSpdKmh: Double) -> String {
+    func resolvedResourceName(date: Date, elevRange: Double, leanPct: Int, maxEle: Double, avgSpdKmh: Double, isRaining: Bool = false) -> String {
         if self != .auto {
             return self == .mountain ? "mountain_dusk" : rawValue
+        }
+        if isRaining {
+            return "rain"
         }
         let comps = Calendar.current.dateComponents([.hour, .minute], from: date)
         let localHour = Double(comps.hour ?? 12) + Double(comps.minute ?? 0) / 60.0
@@ -155,7 +180,55 @@ struct RiderPersonaSummary {
         min(hi, max(lo, value))
     }
 
-    static func analyze(session: TrackSession, points: [TrackPoint]) -> RiderPersonaSummary {
+    private static func sanitizedSpeeds(_ points: [TrackPoint]) -> [Double] {
+        let raw = points.map(\.speedKmh)
+        let n = raw.count
+        guard n > 2 else { return raw }
+
+        // Mark reliable GPS samples (accurate fix and physically plausible speed)
+        var validMask = [Bool](repeating: true, count: n)
+        for i in 0..<n {
+            let hAcc = points[i].horizontalAccuracy
+            if hAcc <= 0 || hAcc > 30.0 || raw[i] > 260.0 {
+                validMask[i] = false
+            }
+        }
+        // Detect isolated single-point spikes (> +45 km/h above both immediate neighbors)
+        for i in 1..<(n - 1) {
+            if validMask[i] && raw[i] - raw[i - 1] > 45.0 && raw[i] - raw[i + 1] > 45.0 {
+                validMask[i] = false
+            }
+        }
+
+        // Navigation-style smart mean interpolation across no-signal / tunnel / spike gaps
+        var out = raw
+        for i in 0..<n where !validMask[i] {
+            var prevVal: Double?
+            var nextVal: Double?
+            var j = i - 1
+            while j >= 0 && i - j <= 12 {
+                if validMask[j] { prevVal = raw[j]; break }
+                j -= 1
+            }
+            var k = i + 1
+            while k < n && k - i <= 12 {
+                if validMask[k] { nextVal = raw[k]; break }
+                k += 1
+            }
+            if let p = prevVal, let q = nextVal {
+                out[i] = (p + q) * 0.5
+            } else if let p = prevVal {
+                out[i] = p
+            } else if let q = nextVal {
+                out[i] = q
+            } else {
+                out[i] = min(raw[i], 120.0)
+            }
+        }
+        return out
+    }
+
+    static func analyze(session: TrackSession, points: [TrackPoint], quoteOffset: Int = 0) -> RiderPersonaSummary {
         let valid = points.isEmpty ? session.points : points
         let distKm = session.totalDistanceMeters / 1000.0
         let durSec = max(0, session.duration)
@@ -170,7 +243,7 @@ struct RiderPersonaSummary {
         let smoothGLats = movingAverage3(valid.map { $0.attitude.gLat })
         let smoothGLons = movingAverage3(valid.map { $0.attitude.gLon })
         let smoothGMags = zip(smoothGLats, smoothGLons).map { hypot($0, $1) }
-        let speeds = valid.map(\.speedKmh)
+        let speeds = sanitizedSpeeds(valid)
         let movingSpeeds = speeds.filter { $0 >= 5.0 }
 
         let maxSpd = speeds.max() ?? 0
@@ -380,8 +453,8 @@ struct RiderPersonaSummary {
             maxLeft, maxRight, maxSpd, distKm, durStr, elevGain
         )
 
-        // Deterministic variant seed based on session start time
-        let seed = abs(Int(session.startTime.timeIntervalSince1970))
+        // Deterministic variant seed based on session start time (+ user cycle offset)
+        let seed = abs(Int(session.startTime.timeIntervalSince1970)) + abs(quoteOffset)
         func pick(_ variants: [String], offset: Int = 0) -> String {
             guard !variants.isEmpty else { return profile.quote }
             return variants[(seed + offset) % variants.count]
@@ -620,9 +693,10 @@ struct RidePosterCanvas: View {
     let backgroundImage: UIImage?
     var isCustomBackground: Bool = false
     var routeColorMode: TrackDetailView.RouteColorMode = .solid
+    var quoteOffset: Int = 0
 
     private var summary: RiderPersonaSummary {
-        RiderPersonaSummary.analyze(session: session, points: points)
+        RiderPersonaSummary.analyze(session: session, points: points, quoteOffset: quoteOffset)
     }
 
     private var displayName: String {
@@ -1002,6 +1076,7 @@ struct RidePosterPreviewSheet: View {
     @State private var customBgImage: UIImage?
     @State private var saveToastText: String?
     @State private var shareItem: TrackDetailView.ExportShareItem?
+    @State private var quoteOffset: Int = 0
 
     private static var avatarURL: URL {
         FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -1016,12 +1091,14 @@ struct RidePosterPreviewSheet: View {
         let valid = points.isEmpty ? session.points : points
         let leanPts = valid.filter { abs($0.attitude.roll) >= 8.0 }.count
         let leanPct = valid.isEmpty ? 0 : Int(round(Double(leanPts) / Double(valid.count) * 100.0))
+        let isRaining = (session.weather?.precipitationMm ?? 0) >= 0.2 || (session.weather?.badgeTitle.contains("雨") ?? false)
         let resourceName = selectedPreset.resolvedResourceName(
             date: session.startTime,
             elevRange: session.maxElevation - session.minElevation,
             leanPct: leanPct,
             maxEle: session.maxElevation,
-            avgSpdKmh: session.averageSpeedKmh
+            avgSpdKmh: session.averageSpeedKmh,
+            isRaining: isRaining
         )
         presetBackgroundImage = PosterBackgroundPreset.loadImage(resourceName: resourceName)
     }
@@ -1045,9 +1122,13 @@ struct RidePosterPreviewSheet: View {
                                 presetChips
                             }
 
-                            Text("长按左侧海报可直接保存到相册")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
+                            HStack(spacing: 10) {
+                                Text("长按左侧海报可存相册")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                Spacer()
+                                cycleQuoteButton
+                            }
 
                             Spacer(minLength: 4)
 
@@ -1063,9 +1144,12 @@ struct RidePosterPreviewSheet: View {
                         posterPreviewCard(maxHeight: max(220, geo.size.height - 155), maxWidth: geo.size.width - 32)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-                        Text("长按海报可直接保存到相册")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                        HStack(spacing: 12) {
+                            Text("长按海报可直接保存到相册")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            cycleQuoteButton
+                        }
 
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 8) {
@@ -1125,7 +1209,8 @@ struct RidePosterPreviewSheet: View {
                 avatarImage: avatarImage,
                 backgroundImage: activeBackgroundImage,
                 isCustomBackground: customBgImage != nil,
-                routeColorMode: routeColorMode
+                routeColorMode: routeColorMode,
+                quoteOffset: quoteOffset
             )
             .scaleEffect(scale)
             .frame(width: 360 * scale, height: 640 * scale)
@@ -1150,30 +1235,55 @@ struct RidePosterPreviewSheet: View {
 
     @ViewBuilder
     private var presetChips: some View {
-        ForEach(PosterBackgroundPreset.allCases) { preset in
-            let isSelected = (customBgImage == nil && selectedPreset == preset)
-            Button {
-                customBgImage = nil
-                selectedPreset = preset
-            } label: {
-                Text(preset.displayName)
-                    .font(.caption.weight(.semibold))
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 7)
-                    .frame(maxWidth: .infinity)
-                    .background(isSelected ? Color.orange : Color.white.opacity(0.12), in: Capsule())
-                    .foregroundStyle(isSelected ? .black : .white)
-            }
-        }
+        // 1. Auto first
+        presetChipButton(.auto)
 
+        // 2. Custom photo picker immediately after Auto
         PhotosPicker(selection: $customBgPhotoItem, matching: .images) {
-            Label("相册照片", systemImage: "photo")
+            Label("自定义图片", systemImage: "photo")
                 .font(.caption.weight(.semibold))
                 .padding(.horizontal, 12)
                 .padding(.vertical, 7)
                 .background(customBgImage != nil ? Color.orange : Color.white.opacity(0.12), in: Capsule())
                 .foregroundStyle(customBgImage != nil ? .black : .white)
         }
+
+        // 3. Remaining scenic presets
+        ForEach(PosterBackgroundPreset.allCases.filter { $0 != .auto }) { preset in
+            presetChipButton(preset)
+        }
+    }
+
+    private func presetChipButton(_ preset: PosterBackgroundPreset) -> some View {
+        let isSelected = (customBgImage == nil && selectedPreset == preset)
+        return Button {
+            customBgImage = nil
+            selectedPreset = preset
+        } label: {
+            Text(preset.displayName)
+                .font(.caption.weight(.semibold))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .frame(maxWidth: .infinity)
+                .background(isSelected ? Color.orange : Color.white.opacity(0.12), in: Capsule())
+                .foregroundStyle(isSelected ? .black : .white)
+        }
+    }
+
+    private var cycleQuoteButton: some View {
+        Button {
+            withAnimation(.easeInOut(duration: 0.15)) {
+                quoteOffset += 1
+            }
+        } label: {
+            Label("换一句梗", systemImage: "sparkles")
+                .font(.caption2.weight(.semibold))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Color.orange.opacity(0.20), in: Capsule())
+                .foregroundStyle(.orange)
+        }
+        .buttonStyle(.plain)
     }
 
     private var sharePosterButton: some View {

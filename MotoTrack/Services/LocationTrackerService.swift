@@ -1,6 +1,7 @@
 import Foundation
 import CoreLocation
 import Combine
+import UserNotifications
 
 /// Manages CoreLocation GPS/heading tracking, complementary barometer+GPS elevation fusion,
 /// and active recording session lifecycle.
@@ -41,6 +42,10 @@ final class LocationTrackerService: NSObject, ObservableObject, CLLocationManage
     private var pauseStartedAt: Date?
     private var accumulatedPausedSeconds: TimeInterval = 0
     private var timer: Timer?
+    private var recentValidSpeedsMs: [Double] = []
+    private var lastValidSpeedTime: Date?
+    private var stationarySince: Date?
+    private var didSendStationaryReminder = false
 
     override init() {
         super.init()
@@ -89,7 +94,7 @@ final class LocationTrackerService: NSObject, ObservableObject, CLLocationManage
         formatter.dateFormat = "yyyy-MM-dd HH:mm"
         let name = "骑行记录 \(formatter.string(from: Date()))"
 
-        let orientation = motionService?.config.mountOrientation ?? .portrait
+        let orientation = motionService?.config.effectiveMountOrientation ?? .portrait
         let invert = motionService?.config.invertRoll ?? false
 
         activeSession = TrackSession(
@@ -113,7 +118,13 @@ final class LocationTrackerService: NSObject, ObservableObject, CLLocationManage
         liveDistanceMeters = 0
         liveElevationGain = 0
         livePointCount = 0
+        recentValidSpeedsMs.removeAll()
+        lastValidSpeedTime = nil
+        stationarySince = nil
+        didSendStationaryReminder = false
         recordingState = .recording
+
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
 
         locationManager.allowsBackgroundLocationUpdates = true
         startLocationUpdates()
@@ -124,6 +135,8 @@ final class LocationTrackerService: NSObject, ObservableObject, CLLocationManage
         guard recordingState == .recording else { return }
         recordingState = .paused
         pauseStartedAt = Date()
+        stationarySince = nil
+        didSendStationaryReminder = false
         if let active = activeSession, !active.points.isEmpty {
             trackStore?.saveDraft(session: active)
         }
@@ -145,6 +158,8 @@ final class LocationTrackerService: NSObject, ObservableObject, CLLocationManage
         guard var session = activeSession else { return }
         session.endTime = Date()
         recordingState = .idle
+        stationarySince = nil
+        didSendStationaryReminder = false
         timer?.invalidate()
         timer = nil
         locationManager.allowsBackgroundLocationUpdates = false
@@ -225,10 +240,64 @@ final class LocationTrackerService: NSObject, ObservableObject, CLLocationManage
         }
     }
 
+    /// Navigation-style smart speed filter: when GPS signal drops (tunnel/overpass)
+    /// or exhibits an unphysical single-step jump, smoothly falls back to the recent valid cruise mean.
+    private func resolveSmartSpeedMs(for loc: CLLocation) -> Double {
+        let now = loc.timestamp
+        let raw = loc.speed
+        let hasGoodFix = loc.horizontalAccuracy > 0 && loc.horizontalAccuracy <= 28.0 && raw >= 0
+        let recentMean = recentValidSpeedsMs.isEmpty
+            ? 0.0
+            : (recentValidSpeedsMs.reduce(0, +) / Double(recentValidSpeedsMs.count))
+
+        var isSpike = false
+        if raw > 80.0 {
+            isSpike = true
+        } else if let prevTime = lastValidSpeedTime, now.timeIntervalSince(prevTime) <= 3.0, !recentValidSpeedsMs.isEmpty {
+            if raw - recentMean > 18.0 {
+                isSpike = true
+            }
+        }
+
+        if hasGoodFix && !isSpike {
+            recentValidSpeedsMs.append(raw)
+            if recentValidSpeedsMs.count > 5 {
+                recentValidSpeedsMs.removeFirst(recentValidSpeedsMs.count - 5)
+            }
+            lastValidSpeedTime = now
+            return raw
+        }
+
+        if let prevTime = lastValidSpeedTime, now.timeIntervalSince(prevTime) <= 15.0, !recentValidSpeedsMs.isEmpty {
+            return recentMean
+        }
+        return max(0, raw)
+    }
+
+    private func updateStationaryReminder(speedKmh: Double, at now: Date) {
+        if speedKmh < 2.0 {
+            if stationarySince == nil {
+                stationarySince = now
+            } else if let since = stationarySince, now.timeIntervalSince(since) >= 600, !didSendStationaryReminder {
+                didSendStationaryReminder = true
+                let content = UNMutableNotificationContent()
+                content.title = "摩刻仍在后台记录中"
+                content.body = "已连续静止超过 10 分钟，如果已到达目的地请记得结束并保存本次骑行。"
+                content.sound = .default
+                let request = UNNotificationRequest(identifier: "motomoment.stationary.reminder", content: content, trigger: nil)
+                UNUserNotificationCenter.current().add(request)
+            }
+        } else if speedKmh >= 5.0 {
+            stationarySince = nil
+            didSendStationaryReminder = false
+        }
+    }
+
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard let loc = locations.last else { return }
         latestLocation = loc
-        currentSpeedKmh = max(0, loc.speed) * 3.6
+        let smartSpeedMs = resolveSmartSpeedMs(for: loc)
+        currentSpeedKmh = smartSpeedMs * 3.6
         currentCourse = loc.course
         currentGpsAltitude = loc.altitude
         horizontalAccuracy = loc.horizontalAccuracy
@@ -246,6 +315,7 @@ final class LocationTrackerService: NSObject, ObservableObject, CLLocationManage
         }
 
         guard recordingState == .recording, var session = activeSession else { return }
+        updateStationaryReminder(speedKmh: currentSpeedKmh, at: loc.timestamp)
 
         let targetInterval = motionService?.config.samplingRate.interval ?? 0.5
         if let last = lastSampleTime, loc.timestamp.timeIntervalSince(last) < targetInterval * 0.85 {
@@ -267,7 +337,7 @@ final class LocationTrackerService: NSObject, ObservableObject, CLLocationManage
             gpsAltitude: loc.altitude,
             baroRelativeElevation: motionService?.baroRelativeElevation,
             fusedElevation: fused,
-            speed: max(0, loc.speed),
+            speed: smartSpeedMs,
             course: loc.course,
             heading: currentHeading,
             horizontalAccuracy: loc.horizontalAccuracy,

@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct DashboardView: View {
     @EnvironmentObject private var motionService: MotionAndCalibrationService
@@ -63,6 +64,55 @@ struct DashboardView: View {
         .onChange(of: motionService.leanAngle) { _, newAngle in
             updateCornerApexFlash(leanAngle: newAngle, speedKmh: locationService.currentSpeedKmh)
         }
+        .onChange(of: motionService.isManualCalibrating) { oldVal, newVal in
+            if oldVal && !newVal {
+                let orientName = motionService.config.effectiveMountOrientation.shortName
+                let msg = motionService.config.mountOrientation == .auto
+                    ? "已归零 · 自动识别 \(orientName)"
+                    : "已归零 · \(orientName)"
+                showApexBanner(msg)
+            }
+        }
+        .onAppear {
+            updateIdleTimer()
+        }
+        .onDisappear {
+            UIApplication.shared.isIdleTimerDisabled = false
+        }
+        .onChange(of: stealthMode) { _, _ in
+            updateIdleTimer()
+        }
+    }
+
+    private func updateIdleTimer() {
+        // Keep handlebar screen awake during active dashboard/focus modes; allow sleep in stealth mode.
+        UIApplication.shared.isIdleTimerDisabled = !stealthMode
+    }
+
+    private func showApexBanner(_ text: String) {
+        apexFlashToken += 1
+        let currentToken = apexFlashToken
+        withAnimation(.easeOut(duration: 0.2)) {
+            apexFlashText = text
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) {
+            if apexFlashToken == currentToken {
+                withAnimation(.easeIn(duration: 0.25)) {
+                    apexFlashText = nil
+                }
+            }
+        }
+    }
+
+    private func currentInterfaceMountFallback() -> MountOrientation {
+        guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene else {
+            return .portrait
+        }
+        switch scene.interfaceOrientation {
+        case .landscapeLeft: return .landscapeRight
+        case .landscapeRight: return .landscapeLeft
+        default: return .portrait
+        }
     }
 
     private func updateCornerApexFlash(leanAngle: Double, speedKmh: Double) {
@@ -82,18 +132,7 @@ struct DashboardView: View {
             let text = spd >= 5.0
                 ? String(format: "刚才那弯 · %@ %.1f° @ %.0f km/h", dir, peakDeg, spd)
                 : String(format: "刚才那弯 · %@ %.1f°", dir, peakDeg)
-            apexFlashToken += 1
-            let currentToken = apexFlashToken
-            withAnimation(.easeOut(duration: 0.2)) {
-                apexFlashText = text
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) {
-                if apexFlashToken == currentToken {
-                    withAnimation(.easeIn(duration: 0.25)) {
-                        apexFlashText = nil
-                    }
-                }
-            }
+            showApexBanner(text)
         }
     }
 
@@ -735,7 +774,7 @@ struct DashboardView: View {
             switch locationService.recordingState {
             case .idle:
                 Button {
-                    motionService.startManualCalibration()
+                    motionService.startManualCalibration(fallbackOrientation: currentInterfaceMountFallback())
                 } label: {
                     VStack(spacing: 3) {
                         Image(systemName: motionService.isManualCalibrating ? "hourglass" : "scope")

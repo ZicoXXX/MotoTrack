@@ -19,7 +19,7 @@ struct ContentView: View {
 
             CalibrationView()
                 .tabItem {
-                    Label("校准", systemImage: "gyroscope")
+                    Label("设置", systemImage: "gearshape.fill")
                 }
                 .tag(2)
         }

@@ -1,0 +1,8 @@
+{
+  "latestVersion": "0.04.000",
+  "minSupportedVersion": "0.02.000",
+  "releaseNotes": "1. 仪表常亮防息屏 + 高刷 30Hz / 省电 10Hz 独立切换\n2. 手机安装方向支持自动判断，录制期间自动锁定配置\n3. 导航级隧道/无信号智能均值速度过滤 + 10 分钟静止忘关提醒\n4. 新增 11 套电影感风景与道路底图（共 21 套），自定义图片前置 + 换一句梗\n5. 路线页新增「骑士生涯档案」总览卡 + GitHub OTA 检查更新",
+  "downloadURL": "https://github.com/ZicoXXX/MotoTrack/releases/tag/latest",
+  "publishedAt": "2026-12-31T06:40:00Z",
+  "forceUpdate": false
+}

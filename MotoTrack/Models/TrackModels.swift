@@ -135,6 +135,7 @@ struct QuaternionData: Codable, Equatable {
 }
 
 enum MountOrientation: String, Codable, CaseIterable, Identifiable {
+    case auto = "auto"
     case portrait = "portrait"
     case landscapeLeft = "landscapeLeft"
     case landscapeRight = "landscapeRight"
@@ -143,17 +144,45 @@ enum MountOrientation: String, Codable, CaseIterable, Identifiable {
 
     var displayName: String {
         switch self {
+        case .auto: return "自动判断（校准时识别）"
         case .portrait: return "竖放"
         case .landscapeLeft: return "横放（左侧）"
         case .landscapeRight: return "横放（右侧）"
         }
     }
 
+    var shortName: String {
+        switch self {
+        case .auto: return "自动"
+        case .portrait: return "竖放"
+        case .landscapeLeft: return "横放(左)"
+        case .landscapeRight: return "横放(右)"
+        }
+    }
+
     typealias Vec3 = (x: Double, y: Double, z: Double)
+
+    /// Automatically infers physical handlebar mounting orientation from upright gravity vector.
+    static func detectFromGravity(reference: QuaternionData, fallback: MountOrientation = .portrait) -> MountOrientation {
+        let ref = reference.normalized
+        let up = ref.inverse.rotate((0, 0, 1))
+        let ax = abs(up.x)
+        let ay = abs(up.y)
+        // If phone is tilted upright enough (not lying nearly flat), gravity cleanly identifies orientation.
+        if ax > ay && ax > 0.32 {
+            return up.x > 0 ? .landscapeLeft : .landscapeRight
+        } else if ay >= ax && ay > 0.32 {
+            return .portrait
+        }
+        return fallback == .auto ? .portrait : fallback
+    }
 
     /// Computes the orthonormal motorcycle frame (right, forward, up) expressed
     /// in device coordinates for the given upright calibration quaternion.
     func bikeBasis(reference: QuaternionData) -> (right: Vec3, forward: Vec3, up: Vec3) {
+        if self == .auto {
+            return MountOrientation.detectFromGravity(reference: reference).bikeBasis(reference: reference)
+        }
         let ref = reference.normalized
         let worldUp: Vec3 = (0, 0, 1)
 
@@ -161,7 +190,7 @@ enum MountOrientation: String, Codable, CaseIterable, Identifiable {
         let rightHint: Vec3
         let topHint: Vec3
         switch self {
-        case .portrait:
+        case .auto, .portrait:
             rightHint = (1, 0, 0)
             topHint = (0, 1, 0)
         case .landscapeLeft:
@@ -296,6 +325,34 @@ enum SamplingRate: Int, Codable, CaseIterable, Identifiable {
     }
 }
 
+enum UIRefreshMode: String, Codable, CaseIterable, Identifiable {
+    case high = "high"
+    case eco = "eco"
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .high: return "高刷流畅（30 Hz）"
+        case .eco: return "省电低刷（10 Hz）"
+        }
+    }
+
+    var motionSampleInterval: TimeInterval {
+        switch self {
+        case .high: return 1.0 / 30.0
+        case .eco: return 1.0 / 20.0
+        }
+    }
+
+    var uiPublishInterval: TimeInterval {
+        switch self {
+        case .high: return 1.0 / 30.0
+        case .eco: return 0.095
+        }
+    }
+}
+
 struct CalibrationConfig: Codable, Equatable {
     /// Manual reference orientation used for live dashboard gauge display.
     var mountReference: QuaternionData = .identity
@@ -303,14 +360,41 @@ struct CalibrationConfig: Codable, Equatable {
     var lastCalibratedAt: Date?
     /// Exponential SLERP smoothing factor (0.08 = very smooth, 0.45 = snappy).
     var smoothingFactor: Double = 0.22
-    /// Mounting orientation on motorcycle handlebar.
-    var mountOrientation: MountOrientation = .portrait
+    /// Mounting orientation on motorcycle handlebar (supports .auto detection on calibration).
+    var mountOrientation: MountOrientation = .auto
+    /// Resolved physical orientation detected during last calibration when mountOrientation == .auto.
+    var detectedMountOrientation: MountOrientation = .portrait
     /// Invert left/right lean direction if mounted facing opposite way.
     var invertRoll: Bool = false
     /// Recording frequency written to local track / GPX.
     var samplingRate: SamplingRate = .hz2
     /// Auto-calibrate using the longest stable segment when exporting GPX.
     var autoCalibrateOnExport: Bool = true
+    /// Dashboard UI refresh rate: high (30 Hz smooth) vs eco (10 Hz battery saver).
+    var uiRefreshMode: UIRefreshMode = .high
+
+    var effectiveMountOrientation: MountOrientation {
+        if mountOrientation == .auto {
+            return detectedMountOrientation == .auto ? .portrait : detectedMountOrientation
+        }
+        return mountOrientation
+    }
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        mountReference = try c.decodeIfPresent(QuaternionData.self, forKey: .mountReference) ?? .identity
+        isCalibrated = try c.decodeIfPresent(Bool.self, forKey: .isCalibrated) ?? false
+        lastCalibratedAt = try c.decodeIfPresent(Date.self, forKey: .lastCalibratedAt)
+        smoothingFactor = try c.decodeIfPresent(Double.self, forKey: .smoothingFactor) ?? 0.22
+        mountOrientation = try c.decodeIfPresent(MountOrientation.self, forKey: .mountOrientation) ?? .auto
+        detectedMountOrientation = try c.decodeIfPresent(MountOrientation.self, forKey: .detectedMountOrientation) ?? .portrait
+        invertRoll = try c.decodeIfPresent(Bool.self, forKey: .invertRoll) ?? false
+        samplingRate = try c.decodeIfPresent(SamplingRate.self, forKey: .samplingRate) ?? .hz2
+        autoCalibrateOnExport = try c.decodeIfPresent(Bool.self, forKey: .autoCalibrateOnExport) ?? true
+        uiRefreshMode = try c.decodeIfPresent(UIRefreshMode.self, forKey: .uiRefreshMode) ?? .high
+    }
 }
 
 struct AttitudeSnapshot: Codable, Equatable {

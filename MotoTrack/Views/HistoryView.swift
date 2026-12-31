@@ -17,7 +17,14 @@ struct HistoryView: View {
                     )
                 } else {
                     List {
-                        ForEach(trackStore.sessions) { session in
+                        Section {
+                            careerSummaryCard
+                                .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 6, trailing: 0))
+                                .listRowBackground(Color.clear)
+                        }
+
+                        Section("历史骑行") {
+                            ForEach(trackStore.sessions) { session in
                             NavigationLink(destination: TrackDetailView(session: session)) {
                                 HStack(spacing: 12) {
                                     // Mini route thumbnail
@@ -84,6 +91,7 @@ struct HistoryView: View {
                             }
                         }
                         .onDelete(perform: trackStore.delete)
+                        }
                     }
                 }
             }
@@ -108,5 +116,77 @@ struct HistoryView: View {
                 }
             }
         }
+    }
+
+    private var careerSummaryCard: some View {
+        let sessions = trackStore.sessions
+        let totalKm = sessions.reduce(0.0) { $0 + $1.totalDistanceMeters } / 1000.0
+        let totalGain = sessions.reduce(0.0) { $0 + $1.totalElevationGain }
+        let allPoints = sessions.flatMap(\.points)
+        let maxLeft = abs(min(0, allPoints.map(\.attitude.roll).min() ?? 0))
+        let maxRight = max(0, allPoints.map(\.attitude.roll).max() ?? 0)
+        let validSpeeds = allPoints.filter { $0.horizontalAccuracy > 0 && $0.horizontalAccuracy <= 30 && $0.speedKmh <= 260 }.map(\.speedKmh)
+        let careerMaxSpd = validSpeeds.max() ?? (sessions.map(\.maxSpeedKmh).max() ?? 0)
+
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Label("骑士生涯档案", systemImage: "trophy.fill")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(.orange)
+                Spacer()
+                Text("共 \(sessions.count) 趟")
+                    .font(.caption.weight(.semibold).monospacedDigit())
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Color.orange.opacity(0.18), in: Capsule())
+                    .foregroundStyle(.orange)
+            }
+
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("累计里程")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                    Text(String(format: "%.1f km", totalKm))
+                        .font(.title3.weight(.bold).monospacedDigit())
+                        .foregroundStyle(.white)
+                }
+                Spacer()
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("生涯极速")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                    Text(String(format: "%.0f km/h", careerMaxSpd))
+                        .font(.title3.weight(.bold).monospacedDigit())
+                        .foregroundStyle(.white)
+                }
+                Spacer()
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text("最大压弯 L / R")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                    Text(String(format: "%.1f° / %.1f°", maxLeft, maxRight))
+                        .font(.subheadline.weight(.bold).monospacedDigit())
+                        .foregroundStyle(.cyan)
+                }
+            }
+
+            Text(String(format: "累计爬升 +%.0f m · 每一公里都算数", totalGain))
+                .font(.caption2.monospacedDigit())
+                .foregroundStyle(.secondary)
+        }
+        .padding(14)
+        .background(
+            LinearGradient(
+                colors: [Color.orange.opacity(0.16), Color.white.opacity(0.06)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            ),
+            in: RoundedRectangle(cornerRadius: 16)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 16)
+                .stroke(Color.orange.opacity(0.28), lineWidth: 0.8)
+        )
     }
 }

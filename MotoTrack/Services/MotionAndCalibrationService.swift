@@ -7,7 +7,12 @@ import Combine
 /// while preserving the filtered raw quaternion for export-time auto-calibration.
 final class MotionAndCalibrationService: ObservableObject {
     @Published var config: CalibrationConfig {
-        didSet { saveConfig() }
+        didSet {
+            saveConfig()
+            if oldValue.uiRefreshMode != config.uiRefreshMode {
+                applyRefreshModeInterval()
+            }
+        }
     }
 
     @Published var leanAngle: Double = 0          // Live calibrated lean (deg, -left / +right)
@@ -47,8 +52,10 @@ final class MotionAndCalibrationService: ObservableObject {
     private var smoothedRawQuat: QuaternionData?
     private var mainThreadRawQuat: QuaternionData = .identity
     private var lastUIPublishTime: Date = .distantPast
+    private var lastTrailSampleTime: Date = .distantPast
     private var calibrationSamples: [QuaternionData] = []
     private var calibrationStartTime: Date?
+    private var calibrationFallbackOrientation: MountOrientation = .portrait
     private let calibrationDuration: TimeInterval = 2.0
 
     init() {
@@ -67,7 +74,7 @@ final class MotionAndCalibrationService: ObservableObject {
         isAltimeterAvailable = CMAltimeter.isRelativeAltitudeAvailable()
 
         if isMotionAvailable && !motionManager.isDeviceMotionActive {
-            motionManager.deviceMotionUpdateInterval = 1.0 / 20.0 // 20 Hz internal sampling
+            motionManager.deviceMotionUpdateInterval = config.uiRefreshMode.motionSampleInterval
             motionManager.startDeviceMotionUpdates(using: .xArbitraryCorrectedZVertical, to: motionQueue) { [weak self] motion, _ in
                 guard let self, let motion else { return }
                 self.handleDeviceMotion(motion)
@@ -119,12 +126,22 @@ final class MotionAndCalibrationService: ObservableObject {
         gTrail.removeAll()
     }
 
+    func applyRefreshModeInterval() {
+        let interval = config.uiRefreshMode.motionSampleInterval
+        motionQueue.addOperation { [weak self] in
+            guard let self else { return }
+            self.motionManager.deviceMotionUpdateInterval = interval
+        }
+    }
+
     /// Starts a 2-second upright averaging calibration for the live dashboard gauge.
-    func startManualCalibration() {
+    /// When mountOrientation == .auto, automatically infers physical mounting orientation from gravity.
+    func startManualCalibration(fallbackOrientation: MountOrientation = .portrait) {
         motionQueue.addOperation { [weak self] in
             guard let self else { return }
             self.calibrationSamples.removeAll()
             self.calibrationStartTime = Date()
+            self.calibrationFallbackOrientation = fallbackOrientation
         }
         DispatchQueue.main.async {
             self.isManualCalibrating = true
@@ -181,10 +198,17 @@ final class MotionAndCalibrationService: ObservableObject {
             let progress = min(1.0, elapsed / calibrationDuration)
             if elapsed >= calibrationDuration {
                 let avgRef = QuaternionData.average(calibrationSamples)
+                let fallback = calibrationFallbackOrientation
                 calibrationSamples.removeAll()
                 calibrationStartTime = nil
                 DispatchQueue.main.async {
                     self.config.mountReference = avgRef
+                    if self.config.mountOrientation == .auto {
+                        self.config.detectedMountOrientation = MountOrientation.detectFromGravity(
+                            reference: avgRef,
+                            fallback: fallback
+                        )
+                    }
                     self.config.isCalibrated = true
                     self.config.lastCalibratedAt = Date()
                     self.isManualCalibrating = false
@@ -198,23 +222,28 @@ final class MotionAndCalibrationService: ObservableObject {
             }
         }
 
+        let activeOrientation = config.effectiveMountOrientation
         let rawEuler = filteredQ.toEulerDegrees()
-        let mapped = config.mountOrientation.mapAngles(
+        let mapped = activeOrientation.mapAngles(
             reference: config.mountReference,
             current: filteredQ,
             invertRoll: config.invertRoll
         )
-        let bikeG = config.mountOrientation.projectAcceleration(
+        let bikeG = activeOrientation.projectAcceleration(
             reference: config.mountReference,
             userAccel: (x: ua.x, y: ua.y, z: ua.z),
             invertRoll: config.invertRoll
         )
 
-        // Keep 20 Hz internal SLERP filtering, but throttle UI publishing to ~10 Hz
-        // to reduce main-thread pressure on older 4 GB RAM devices and in background.
+        // Publish UI at 30 Hz (high) or 10 Hz (eco) based on user setting.
         let now = Date()
-        guard now.timeIntervalSince(lastUIPublishTime) >= 0.095 || calibrationStartTime != nil else { return }
+        let uiInterval = config.uiRefreshMode.uiPublishInterval
+        guard now.timeIntervalSince(lastUIPublishTime) >= uiInterval || calibrationStartTime != nil else { return }
         lastUIPublishTime = now
+        let shouldAppendTrail = now.timeIntervalSince(lastTrailSampleTime) >= 0.095
+        if shouldAppendTrail {
+            lastTrailSampleTime = now
+        }
 
         DispatchQueue.main.async {
             self.mainThreadRawQuat = filteredQ
@@ -231,9 +260,11 @@ final class MotionAndCalibrationService: ObservableObject {
             self.gVert = self.gVert * (1 - alpha) + bikeG.gVert * alpha
             self.gyroRateDegPerSec = self.gyroRateDegPerSec * (1 - alpha) + gyroMag * alpha
 
-            self.gTrail.append(GTrailPoint(gLat: self.gLat, gLon: self.gLon))
-            if self.gTrail.count > 24 {
-                self.gTrail.removeFirst(self.gTrail.count - 24)
+            if shouldAppendTrail {
+                self.gTrail.append(GTrailPoint(gLat: self.gLat, gLon: self.gLon))
+                if self.gTrail.count > 24 {
+                    self.gTrail.removeFirst(self.gTrail.count - 24)
+                }
             }
 
             if abs(self.gLat) > self.peakGLat {

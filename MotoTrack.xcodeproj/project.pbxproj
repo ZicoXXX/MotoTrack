@@ -32,6 +32,18 @@
 		AA0000180000000000000001 /* noon.jpg in Resources */ = {isa = PBXBuildFile; fileRef = BB0000180000000000000001 /* noon.jpg */; };
 		AA0000190000000000000001 /* sunset.jpg in Resources */ = {isa = PBXBuildFile; fileRef = BB0000190000000000000001 /* sunset.jpg */; };
 		AA00001A0000000000000001 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = BB00001A0000000000000001 /* Assets.xcassets */; };
+		AA00001B0000000000000001 /* OTAUpdateService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00001B0000000000000001 /* OTAUpdateService.swift */; };
+		AA00001C0000000000000001 /* glacier.jpg in Resources */ = {isa = PBXBuildFile; fileRef = BB00001C0000000000000001 /* glacier.jpg */; };
+		AA00001D0000000000000001 /* blizzard.jpg in Resources */ = {isa = PBXBuildFile; fileRef = BB00001D0000000000000001 /* blizzard.jpg */; };
+		AA00001E0000000000000001 /* rain.jpg in Resources */ = {isa = PBXBuildFile; fileRef = BB00001E0000000000000001 /* rain.jpg */; };
+		AA00001F0000000000000001 /* desert.jpg in Resources */ = {isa = PBXBuildFile; fileRef = BB00001F0000000000000001 /* desert.jpg */; };
+		AA0000200000000000000001 /* forest.jpg in Resources */ = {isa = PBXBuildFile; fileRef = BB0000200000000000000001 /* forest.jpg */; };
+		AA0000210000000000000001 /* sakura.jpg in Resources */ = {isa = PBXBuildFile; fileRef = BB0000210000000000000001 /* sakura.jpg */; };
+		AA0000220000000000000001 /* highway.jpg in Resources */ = {isa = PBXBuildFile; fileRef = BB0000220000000000000001 /* highway.jpg */; };
+		AA0000230000000000000001 /* street.jpg in Resources */ = {isa = PBXBuildFile; fileRef = BB0000230000000000000001 /* street.jpg */; };
+		AA0000240000000000000001 /* bridge.jpg in Resources */ = {isa = PBXBuildFile; fileRef = BB0000240000000000000001 /* bridge.jpg */; };
+		AA0000250000000000000001 /* overpass.jpg in Resources */ = {isa = PBXBuildFile; fileRef = BB0000250000000000000001 /* overpass.jpg */; };
+		AA0000260000000000000001 /* dirt_road.jpg in Resources */ = {isa = PBXBuildFile; fileRef = BB0000260000000000000001 /* dirt_road.jpg */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -62,6 +74,18 @@
 		BB0000180000000000000001 /* noon.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = noon.jpg; sourceTree = "<group>"; };
 		BB0000190000000000000001 /* sunset.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = sunset.jpg; sourceTree = "<group>"; };
 		BB00001A0000000000000001 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		BB00001B0000000000000001 /* OTAUpdateService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OTAUpdateService.swift; sourceTree = "<group>"; };
+		BB00001C0000000000000001 /* glacier.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = glacier.jpg; sourceTree = "<group>"; };
+		BB00001D0000000000000001 /* blizzard.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = blizzard.jpg; sourceTree = "<group>"; };
+		BB00001E0000000000000001 /* rain.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = rain.jpg; sourceTree = "<group>"; };
+		BB00001F0000000000000001 /* desert.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = desert.jpg; sourceTree = "<group>"; };
+		BB0000200000000000000001 /* forest.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = forest.jpg; sourceTree = "<group>"; };
+		BB0000210000000000000001 /* sakura.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = sakura.jpg; sourceTree = "<group>"; };
+		BB0000220000000000000001 /* highway.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = highway.jpg; sourceTree = "<group>"; };
+		BB0000230000000000000001 /* street.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = street.jpg; sourceTree = "<group>"; };
+		BB0000240000000000000001 /* bridge.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = bridge.jpg; sourceTree = "<group>"; };
+		BB0000250000000000000001 /* overpass.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = overpass.jpg; sourceTree = "<group>"; };
+		BB0000260000000000000001 /* dirt_road.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = dirt_road.jpg; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -122,6 +146,7 @@
 				BB0000060000000000000001 /* GPXExporter.swift */,
 				BB0000070000000000000001 /* TrackStore.swift */,
 				BB00000F0000000000000001 /* WeatherService.swift */,
+				BB00001B0000000000000001 /* OTAUpdateService.swift */,
 			);
 			path = Services;
 			sourceTree = "<group>";
@@ -152,6 +177,17 @@
 				BB0000170000000000000001 /* night.jpg */,
 				BB0000180000000000000001 /* noon.jpg */,
 				BB0000190000000000000001 /* sunset.jpg */,
+				BB00001C0000000000000001 /* glacier.jpg */,
+				BB00001D0000000000000001 /* blizzard.jpg */,
+				BB00001E0000000000000001 /* rain.jpg */,
+				BB00001F0000000000000001 /* desert.jpg */,
+				BB0000200000000000000001 /* forest.jpg */,
+				BB0000210000000000000001 /* sakura.jpg */,
+				BB0000220000000000000001 /* highway.jpg */,
+				BB0000230000000000000001 /* street.jpg */,
+				BB0000240000000000000001 /* bridge.jpg */,
+				BB0000250000000000000001 /* overpass.jpg */,
+				BB0000260000000000000001 /* dirt_road.jpg */,
 			);
 			path = Backgrounds;
 			sourceTree = "<group>";
@@ -226,6 +262,17 @@
 				AA0000180000000000000001 /* noon.jpg in Resources */,
 				AA0000190000000000000001 /* sunset.jpg in Resources */,
 				AA00001A0000000000000001 /* Assets.xcassets in Resources */,
+				AA00001C0000000000000001 /* glacier.jpg in Resources */,
+				AA00001D0000000000000001 /* blizzard.jpg in Resources */,
+				AA00001E0000000000000001 /* rain.jpg in Resources */,
+				AA00001F0000000000000001 /* desert.jpg in Resources */,
+				AA0000200000000000000001 /* forest.jpg in Resources */,
+				AA0000210000000000000001 /* sakura.jpg in Resources */,
+				AA0000220000000000000001 /* highway.jpg in Resources */,
+				AA0000230000000000000001 /* street.jpg in Resources */,
+				AA0000240000000000000001 /* bridge.jpg in Resources */,
+				AA0000250000000000000001 /* overpass.jpg in Resources */,
+				AA0000260000000000000001 /* dirt_road.jpg in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -250,6 +297,7 @@
 				AA00000C0000000000000001 /* TrackDetailView.swift in Sources */,
 				AA00000E0000000000000001 /* RidePosterView.swift in Sources */,
 				AA00000F0000000000000001 /* WeatherService.swift in Sources */,
+				AA00001B0000000000000001 /* OTAUpdateService.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -300,10 +348,10 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 5;
+				CURRENT_PROJECT_VERSION = 6;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = MotoTrack/Info.plist;
-				MARKETING_VERSION = 0.03.000;
+				MARKETING_VERSION = 0.04.000;
 				PRODUCT_BUNDLE_IDENTIFIER = com.local.mototrack;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -319,10 +367,10 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 5;
+				CURRENT_PROJECT_VERSION = 6;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = MotoTrack/Info.plist;
-				MARKETING_VERSION = 0.03.000;
+				MARKETING_VERSION = 0.04.000;
 				PRODUCT_BUNDLE_IDENTIFIER = com.local.mototrack;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";

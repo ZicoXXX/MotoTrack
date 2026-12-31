@@ -3,12 +3,20 @@ import PhotosUI
 
 struct CalibrationView: View {
     @EnvironmentObject private var motionService: MotionAndCalibrationService
+    @EnvironmentObject private var locationService: LocationTrackerService
+    @Environment(\.openURL) private var openURL
 
+    @StateObject private var otaService = OTAUpdateService()
     @AppStorage("mototrack.rider.name") private var riderName: String = ""
     @State private var selectedPhotoItem: PhotosPickerItem?
     @State private var showAvatarPicker = false
     @State private var avatarImage: UIImage?
+    @State private var showUpdateAlert = false
     @FocusState private var isNameFocused: Bool
+
+    private var isRecordingLocked: Bool {
+        locationService.recordingState != .idle
+    }
 
     private static var avatarURL: URL {
         FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -18,6 +26,14 @@ struct CalibrationView: View {
     var body: some View {
         NavigationStack {
             Form {
+                if isRecordingLocked {
+                    Section {
+                        Label("骑行记录进行中，仪表刷新率、安装方向与姿态校准已锁定，结束记录后可修改。", systemImage: "lock.fill")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(.orange)
+                    }
+                }
+
                 Section("骑手档案（用于海报签名）") {
                     HStack(spacing: 14) {
                         Button {
@@ -102,17 +118,49 @@ struct CalibrationView: View {
                     }
                 }
 
+                Section("界面刷新率") {
+                    Picker("仪表显示刷新", selection: $motionService.config.uiRefreshMode) {
+                        ForEach(UIRefreshMode.allCases) { mode in
+                            Text(mode.displayName).tag(mode)
+                        }
+                    }
+                    .disabled(isRecordingLocked)
+
+                    Text(motionService.config.uiRefreshMode == .high
+                         ? "高刷流畅（30 Hz）：倾角仪与摩擦圆动画更跟手顺滑，适合短途/跑山实时看表。"
+                         : "省电低刷（10 Hz）：降低界面重绘功耗，适合长途摩旅与老款机型，不影响后台 GPX 精度。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
                 Section("安装方向与导出自动校准") {
                     Picker("手机安装方向", selection: $motionService.config.mountOrientation) {
                         ForEach(MountOrientation.allCases) { mode in
                             Text(mode.displayName).tag(mode)
                         }
                     }
+                    .disabled(isRecordingLocked)
+
+                    if motionService.config.mountOrientation == .auto {
+                        HStack {
+                            Text("当前自动识别")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Text(motionService.config.effectiveMountOrientation.displayName)
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.orange)
+                        }
+                        Text("选择自动模式后，在首页点击「归零」或下方点击校准时，会自动根据手机重力朝向判断竖放 / 横放（左 / 右）。")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
 
                     Toggle("反转左右压弯方向", isOn: $motionService.config.invertRoll)
+                        .disabled(isRecordingLocked)
 
                     Toggle("导出 GPX 时自动校准", isOn: $motionService.config.autoCalibrateOnExport)
-                    Text("开启后，导出 GPX 时会自动寻找整趟骑行中「最长稳定段」（低角速度、低侧向 G 值、直行/静止）作为直立基准，并同时保留原始四元数供 Blender 复查。")
+                    Text("开启后，导出 GPX 时会自动寻找整趟骑行中「最长稳定段」（低角速度、低侧向 G 值、直行/静止）作为直立基准，并同时保留原始四元数供复查。")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -126,7 +174,7 @@ struct CalibrationView: View {
                             Text(motionService.isManualCalibrating ? "保持车辆直立静止…" : "一键保持直立校准（2 秒）")
                         }
                     }
-                    .disabled(motionService.isManualCalibrating)
+                    .disabled(motionService.isManualCalibrating || isRecordingLocked)
 
                     if motionService.isManualCalibrating {
                         ProgressView(value: motionService.calibrationProgress)
@@ -136,6 +184,7 @@ struct CalibrationView: View {
                     Button("重置仪表校准基准", role: .destructive) {
                         motionService.resetCalibration()
                     }
+                    .disabled(isRecordingLocked)
 
                     if let date = motionService.config.lastCalibratedAt {
                         HStack {
@@ -156,6 +205,7 @@ struct CalibrationView: View {
                             Text(rate.displayName).tag(rate)
                         }
                     }
+                    .disabled(isRecordingLocked)
 
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
@@ -167,7 +217,8 @@ struct CalibrationView: View {
                         }
                         Slider(value: $motionService.config.smoothingFactor, in: 0.08...0.45, step: 0.02)
                             .tint(.orange)
-                        Text("数值越小越抗震平滑；数值越大压弯响应越跟手。内部固定以 20 Hz 采集滤波。")
+                            .disabled(isRecordingLocked)
+                        Text("数值越小越抗震平滑；数值越大压弯响应越跟手。高刷模式下以 30 Hz 采集滤波。")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -179,19 +230,67 @@ struct CalibrationView: View {
                         .foregroundStyle(.yellow)
                 }
 
-                Section {
+                Section("版本与 OTA 更新") {
                     HStack {
                         Text("当前版本")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .font(.subheadline)
                         Spacer()
-                        Text("v\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.03.000")")
-                            .font(.caption.monospacedDigit())
+                        Text("v\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.04.000")")
+                            .font(.subheadline.monospacedDigit())
                             .foregroundStyle(.secondary)
                     }
+
+                    Button {
+                        Task {
+                            await otaService.checkForUpdates()
+                            if otaService.availableUpdate != nil {
+                                showUpdateAlert = true
+                            }
+                        }
+                    } label: {
+                        HStack {
+                            Image(systemName: "arrow.triangle.2.circlepath")
+                                .foregroundStyle(.orange)
+                            Text(otaService.isChecking ? "正在检查更新…" : "检查新版本（GitHub OTA）")
+                            Spacer()
+                            if otaService.isChecking {
+                                ProgressView()
+                            }
+                        }
+                    }
+                    .disabled(otaService.isChecking)
+
+                    if let status = otaService.statusMessage {
+                        Text(status)
+                            .font(.caption)
+                            .foregroundStyle(otaService.availableUpdate != nil ? .orange : .secondary)
+                    }
+
+                    DisclosureGroup("自定义更新源（预留服务器接口）") {
+                        TextField("留空默认使用 GitHub 仓库更新源", text: $otaService.customManifestURL)
+                            .font(.caption)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .keyboardType(.URL)
+                        Text("当前源：\(otaService.activeManifestURLString)")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                    }
+                    .font(.caption)
                 }
             }
-            .navigationTitle("姿态与校准")
+            .navigationTitle("设置")
+            .alert("发现新版本 v\(otaService.availableUpdate?.latestVersion ?? "")", isPresented: $showUpdateAlert) {
+                if let urlStr = otaService.availableUpdate?.downloadURL, let url = URL(string: urlStr) {
+                    Button("前往下载") {
+                        openURL(url)
+                    }
+                }
+                Button("稍后再说", role: .cancel) {}
+            } message: {
+                Text(otaService.availableUpdate?.releaseNotes ?? "已有新版本可供下载。")
+            }
             .scrollDismissesKeyboard(.interactively)
             .photosPicker(isPresented: $showAvatarPicker, selection: $selectedPhotoItem, matching: .images)
             .toolbar {
