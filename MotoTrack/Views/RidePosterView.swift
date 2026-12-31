@@ -286,46 +286,265 @@ struct RiderPersonaSummary {
             }
         }
 
-        let hero: [(String, String)]
-        let sub: String
-        switch focus {
-        case "lean_left":
-            hero = [("最大左倾", String(format: "%.1f°", maxLeft)), ("弯道占比", "\(leanPct)%"), ("峰值 G 值", String(format: "%.2f G", peakG))]
-            sub = String(format: "右倾 %.1f° · 极速 %.1f km/h · 距离 %.2f km · 时长 %@ · 爬升 +%.0f m", maxRight, maxSpd, distKm, durStr, elevGain)
-        case "lean_right":
-            hero = [("最大右倾", String(format: "%.1f°", maxRight)), ("弯道占比", "\(leanPct)%"), ("峰值 G 值", String(format: "%.2f G", peakG))]
-            sub = String(format: "左倾 %.1f° · 极速 %.1f km/h · 距离 %.2f km · 时长 %@ · 爬升 +%.0f m", maxLeft, maxSpd, distKm, durStr, elevGain)
-        case "lean":
-            hero = [("最大压弯", String(format: "%.1f°", maxLean)), ("峰值 G 值", String(format: "%.2f G", peakG)), ("最高速度", String(format: "%.1f", maxSpd))]
-            sub = String(format: "左 %.1f° / 右 %.1f° · 距离 %.2f km · 时长 %@ · 爬升 +%.0f m", maxLeft, maxRight, distKm, durStr, elevGain)
-        case "burst":
-            hero = [("峰值 G 值", String(format: "%.2f G", peakG)), ("最高速度", String(format: "%.1f", maxSpd)), ("最大压弯", String(format: "%.1f°", maxLean))]
-            sub = String(format: "距离 %.2f km · 时长 %@ · 左 %.1f° / 右 %.1f° · 爬升 +%.0f m", distKm, durStr, maxLeft, maxRight, elevGain)
-        case "speed":
-            hero = [("最高速度", String(format: "%.1f", maxSpd)), ("骑行距离", String(format: "%.2f km", distKm)), ("峰值 G 值", String(format: "%.2f G", peakG))]
-            sub = String(format: "时长 %@ · 左 %.1f° / 右 %.1f° · 爬升 +%.0f m", durStr, maxLeft, maxRight, elevGain)
-        case "endure":
-            hero = [("骑行距离", String(format: "%.2f km", distKm)), ("驾驶时长", durStr), ("累计爬升", String(format: "+%.0f m", elevGain))]
-            sub = String(format: "极速 %.1f km/h · 左 %.1f° / 右 %.1f° · 峰值 %.2f G", maxSpd, maxLeft, maxRight, peakG)
-        default: // smooth
-            hero = [("驾驶时长", durStr), ("骑行距离", String(format: "%.2f km", distKm)), ("最高速度", String(format: "%.1f", maxSpd))]
-            sub = String(format: "左倾 %.1f° · 右倾 %.1f° · 峰值 %.2f G · 爬升 +%.0f m", maxLeft, maxRight, peakG, elevGain)
+        // Locate exact apex moment (speed & direction at maximum smoothed lean angle)
+        var maxLeanIdx = 0
+        var bestAbsRoll = 0.0
+        for i in 0..<absRolls.count {
+            if absRolls[i] > bestAbsRoll {
+                bestAbsRoll = absRolls[i]
+                maxLeanIdx = i
+            }
+        }
+        let maxLeanIsLeft = (maxLeanIdx < smoothRolls.count) ? (smoothRolls[maxLeanIdx] < 0) : (maxLeft >= maxRight)
+        let maxLeanSpeedKmh = (maxLeanIdx < speeds.count) ? speeds[maxLeanIdx] : avgMovingSpd
+        let totalCorners = leftCorners + rightCorners
+        let totalLeanSecs = leftSecs + rightSecs
+
+        // Dynamic TOP 3 Standout Hero Metrics (ranked by rarity/highlight score)
+        struct HeroCandidate {
+            let key: String
+            let label: String
+            let value: String
+            let standout: Double
         }
 
-        // Build shareable tags (weather/district + corner/pace)
+        let leanLabel = maxLean >= 18.0 ? (maxLeanIsLeft ? "最大左倾" : "最大右倾") : "最大压弯"
+        let burstLabel = peakBrake > peakAccel + 0.08 ? "最大重刹" : (peakAccel > peakBrake + 0.08 ? "最强弹射" : "平滑峰值 G")
+        let burstVal = peakBrake > peakAccel + 0.08 ? peakBrake : (peakAccel > peakBrake + 0.08 ? peakAccel : peakG)
+        let smoothInt = Int(round(sSmooth * 100.0))
+
+        var candidates: [HeroCandidate] = [
+            HeroCandidate(
+                key: "lean",
+                label: leanLabel,
+                value: String(format: "%.1f°", maxLean),
+                standout: (maxLean / 36.0) + (maxLean >= 28.0 ? 0.35 : 0.0)
+            ),
+            HeroCandidate(
+                key: "apex_speed",
+                label: "弯心速度",
+                value: String(format: "%.0f km/h", maxLeanSpeedKmh),
+                standout: (maxLean >= 22.0 && maxLeanSpeedKmh >= 30.0)
+                    ? ((maxLean / 42.0) * 0.6 + (maxLeanSpeedKmh / 85.0) * 0.55)
+                    : 0.12
+            ),
+            HeroCandidate(
+                key: "speed",
+                label: "最高速度",
+                value: String(format: "%.1f", maxSpd),
+                standout: (maxSpd / 130.0) + (maxSpd >= 110.0 ? 0.25 : 0.0)
+            ),
+            HeroCandidate(
+                key: "burst",
+                label: burstLabel,
+                value: String(format: "%.2f G", burstVal),
+                standout: (burstVal / 0.72) + (burstVal >= 0.48 ? 0.22 : 0.0)
+            ),
+            HeroCandidate(
+                key: "distance",
+                label: "骑行距离",
+                value: String(format: "%.1f km", distKm),
+                standout: (distKm / 85.0) + (distKm >= 60.0 ? 0.30 : 0.0)
+            ),
+            HeroCandidate(
+                key: "elev",
+                label: "累计爬升",
+                value: String(format: "+%.0f m", elevGain),
+                standout: (elevGain / 650.0) + (elevGain >= 400.0 ? 0.20 : 0.0)
+            ),
+            HeroCandidate(
+                key: "corners",
+                label: "连续压弯",
+                value: "\(totalCorners) 弯",
+                standout: (Double(totalCorners) / 45.0) + (leanPct >= 18 ? 0.18 : 0.0)
+            ),
+            HeroCandidate(
+                key: "smooth",
+                label: "丝滑指数",
+                value: "\(smoothInt) 分",
+                standout: sSmooth >= 0.84 ? (sSmooth * 0.82) : (sSmooth * 0.45)
+            ),
+            HeroCandidate(
+                key: "duration",
+                label: "驾驶时长",
+                value: durStr,
+                standout: (durMin / 110.0) * 0.75
+            )
+        ]
+
+        candidates.sort { $0.standout > $1.standout }
+        let top3 = Array(candidates.prefix(3))
+        let hero: [(String, String)] = top3.map { ($0.label, $0.value) }
+        let sub = String(
+            format: "左 %.1f° / 右 %.1f° · 极速 %.1f km/h · 距离 %.2f km · 时长 %@ · 爬升 +%.0f m",
+            maxLeft, maxRight, maxSpd, distKm, durStr, elevGain
+        )
+
+        // Deterministic variant seed based on session start time
+        let seed = abs(Int(session.startTime.timeIntervalSince1970))
+        func pick(_ variants: [String], offset: Int = 0) -> String {
+            guard !variants.isEmpty else { return profile.quote }
+            return variants[(seed + offset) % variants.count]
+        }
+
+        // Dynamic viral tags (up to 3 punchy data-backed tags)
         var tags: [(text: String, highlight: Bool)] = []
+        let dirChar = maxLeanIsLeft ? "左" : "右"
         if let w = session.weather {
             let prefix = w.regionName.isEmpty ? "" : "\(w.regionName) · "
-            let text = w.isSevere ? "⚠️ \(prefix)\(w.badgeTitle)" : "\(prefix)\(w.badgeTitle)"
-            tags.append((text, w.isSevere))
+            if w.isSevere {
+                if w.badgeTitle.contains("雨") || w.badgeTitle.contains("雷") {
+                    tags.append((pick(["\(prefix)雨中硬汉", "鞋里养鱼骑士", "⚠️ \(prefix)\(w.badgeTitle)"]), true))
+                } else if w.badgeTitle.contains("烈日") || w.temperatureC >= 34 {
+                    tags.append((pick(["头盔桑拿房", "⚠️ \(prefix)\(w.badgeTitle)"]), true))
+                } else if w.temperatureC <= 10 {
+                    tags.append((pick(["寒风液氮保鲜", "⚠️ \(prefix)\(w.badgeTitle)"]), true))
+                } else {
+                    tags.append(("⚠️ \(prefix)\(w.badgeTitle)", true))
+                }
+            } else if !w.regionName.isEmpty {
+                tags.append(("\(w.regionName) · \(w.badgeTitle)", false))
+            }
         }
-        if maxLeft - maxRight >= 8.0 && maxLean >= 22.0 {
-            tags.append(("左弯偏执", false))
-        } else if maxRight - maxLeft >= 8.0 && maxLean >= 22.0 {
-            tags.append(("右弯偏爱", false))
+
+        if maxLean >= 35.0 {
+            tags.append((pick([
+                String(format: "%.1f° 擦地预警", maxLean),
+                "脚踏探针告急",
+                "差两度蹭头皮"
+            ], offset: 1), tags.isEmpty))
+        } else if maxLean >= 26.0 && maxLeanSpeedKmh >= 35.0 {
+            tags.append((pick([
+                String(format: "%.0fkm/h 切弯心", maxLeanSpeedKmh),
+                "胎肩开封成功",
+                "弯心收割机"
+            ], offset: 1), tags.isEmpty))
         }
-        if tags.count < 2 && peakG >= 0.55 {
-            tags.append(("强加速/重刹", false))
+
+        if tags.count < 3 {
+            if maxLeft - maxRight >= 8.0 && maxLean >= 22.0 {
+                tags.append(("左弯满胎党", false))
+            } else if maxRight - maxLeft >= 8.0 && maxLean >= 22.0 {
+                tags.append(("右弯收藏家", false))
+            }
+        }
+        if tags.count < 3 && peakBrake >= 0.50 {
+            tags.append((pick([String(format: "%.2fG 前叉压缩大师", peakBrake), String(format: "%.2fG 重刹定海神针", peakBrake)], offset: 2), false))
+        } else if tags.count < 3 && peakAccel >= 0.50 {
+            tags.append((pick([String(format: "%.2fG 绿灯弹射王", peakAccel), String(format: "%.2fG 贴背推力", peakAccel)], offset: 2), false))
+        }
+        if tags.count < 3 && distKm >= 100.0 {
+            tags.append((pick(["百公里铁屁股", "油表清零专家"], offset: 3), false))
+        } else if tags.count < 3 && maxSpd >= 120.0 {
+            tags.append((pick([String(format: "%.0fkm/h 破风", maxSpd), "后视镜清空术"], offset: 3), false))
+        } else if tags.count < 3 && elevGain >= 500.0 {
+            tags.append((String(format: "+%.0fm 爬山永动机", elevGain), false))
+        }
+        if tags.count < 3 && sSmooth >= 0.85 {
+            tags.append((pick(["后座冰美式不洒", "黄油手油门"], offset: 4), false))
+        }
+        if tags.isEmpty {
+            tags.append((pick(["情绪价值拉满", "带薪吹风摸鱼"], offset: 5), false))
+        }
+        if tags.count > 3 {
+            tags = Array(tags.prefix(3))
+        }
+
+        // Dynamic viral quote engine (multi-variant, real telemetry woven in)
+        let hour = Calendar.current.component(.hour, from: session.startTime)
+        let leanStr = String(format: "%.1f", maxLean)
+        let apexSpdStr = String(format: "%.0f", maxLeanSpeedKmh)
+        let maxSpdStr = String(format: "%.0f", maxSpd)
+        let distStr = String(format: "%.1f", distKm)
+        let elevStr = String(format: "%.0f", elevGain)
+        let avgSpdStr = String(format: "%.0f", avgMovingSpd)
+        let accelStr = String(format: "%.2f", peakAccel)
+        let brakeStr = String(format: "%.2f", peakBrake)
+        let regionPrefix = session.weather?.regionName ?? ""
+        let tempStr = session.weather.map { String(format: "%.0f", $0.temperatureC) } ?? ""
+
+        let viralQuote: String
+        if let w = session.weather, w.isSevere, (w.badgeTitle.contains("雨") || w.badgeTitle.contains("雷")) {
+            viralQuote = pick([
+                "\(regionPrefix)\(tempStr.isEmpty ? "" : " \(tempStr)°C ")淋着雨还以 \(apexSpdStr) km/h 压出 \(leanStr)°，防水衣里装的全是倔强。",
+                "下着雨照样骑完 \(distStr) km，别人出门打伞，骑士出门打胎。",
+                "雨天干出 \(leanStr)° 倾角，鞋里能养鱼，心里全是火。",
+                "\(regionPrefix.isEmpty ? "这场" : regionPrefix)降雨拦不住出门的心，雨点打在镜片上，自动开启赛博滤镜。"
+            ])
+        } else if maxLean >= 35.0 && maxLeanSpeedKmh >= 55.0 {
+            viralQuote = pick([
+                "以 \(apexSpdStr) km/h 压出 \(leanStr)° \(dirChar)弯，头皮都快蹭到柏油路了。",
+                "\(leanStr)° 配 \(apexSpdStr) km/h 切进弯心，脚踏探针已经在写遗书。",
+                "以 \(apexSpdStr) km/h 压出 \(leanStr)°，再低两度就得跟路边蚂蚁面基了。",
+                "\(dirChar)弯干到 \(leanStr)° 时速还有 \(apexSpdStr)，地心引力当场申请加薪。",
+                "以 \(apexSpdStr) km/h 甩出 \(leanStr)°，牛顿看了都想递张超速罚单。",
+                "\(leanStr)° 贴地飞行配 \(apexSpdStr) km/h，这趟轮胎两侧的钱总算没白花。"
+            ])
+        } else if maxLean >= 30.0 {
+            viralQuote = pick([
+                "\(apexSpdStr) km/h 一把甩出 \(leanStr)° 发卡弯，胎肩终于不是全新未拆封了。",
+                "以 \(apexSpdStr) km/h 压出 \(leanStr)° \(dirChar)弯，\(dirChar)手满胎是勋章，另一侧纯属用来调头。",
+                "\(leanStr)° 折进弯心，弯速 \(apexSpdStr) km/h，主打一个把山路当自家客厅拐。",
+                "以 \(apexSpdStr) km/h 干出 \(leanStr)° 倾角，连后视镜里的弯道线都替你捏把汗。",
+                "区区 \(apexSpdStr) km/h 也能压出 \(leanStr)°，主打一个「慢但帅，低但稳」。"
+            ])
+        } else if peakBrake >= 0.50 || peakAccel >= 0.50 {
+            if peakBrake >= peakAccel {
+                viralQuote = pick([
+                    "一脚 \(brakeStr) G 重刹把魂留在入弯前，前减震：你礼貌吗？",
+                    "\(brakeStr) G 极限刹停，ABS 差点以为今天要加班。",
+                    "重刹干到 \(brakeStr) G，头盔差点比人先一步冲过停止线。",
+                    "入弯前一脚 \(brakeStr) G 稳稳按住，这刹车脚感，驾校教练看了都沉默。"
+                ])
+            } else {
+                viralQuote = pick([
+                    "\(accelStr) G 推背弹射，绿灯亮起 0.3 秒，后视镜已经清空。",
+                    "一拧油门干出 \(accelStr) G，风还没反应过来，你已经换完二挡了。",
+                    "\(accelStr) G 起步弹射，旁边的电瓶车以为自己挂了倒挡。",
+                    "弹射飙到 \(accelStr) G，主打一个「红绿灯第一位绝不让贤」。"
+                ])
+            }
+        } else if maxSpd >= 115.0 {
+            viralQuote = pick([
+                "拧到 \(maxSpdStr) km/h 撕开晚风，后视镜里只剩被甩远的城市尾灯。",
+                "\(maxSpdStr) km/h 贴地巡航，风噪比老板的 59 秒语音好听多了。",
+                "表显拉到 \(maxSpdStr) km/h，所有 KPI 和焦虑都在百公里之外吃灰。",
+                "\(maxSpdStr) km/h 呼啸而过，导航语音还没播完，你已经过了下一个路口。",
+                "干到 \(maxSpdStr) km/h，这一刻手机静音，只有引擎在跟心跳对拍。"
+            ])
+        } else if distKm >= 80.0 || elevGain >= 500.0 {
+            viralQuote = pick([
+                "一口气干了 \(distStr) km，屁股抗议了三次，油门一次没听。",
+                "\(distStr) km 跑完油表见底，建议给坐垫颁个「年度劳模奖」。",
+                "累计爬升 +\(elevStr) 米，把整座山甩在后视镜里当免费背景板。",
+                "狂奔 \(distStr) km 爬升 +\(elevStr) 米，别人周末在刷手机，你在刷地球地图。"
+            ])
+        } else if hour >= 23 || hour < 5 {
+            viralQuote = pick([
+                "凌晨还在路上跑完 \(distStr) km，城市睡着了，你的引擎刚睡醒。",
+                "夜深人静压完 \(totalCorners) 个弯，路灯一盏盏往后退，比心理咨询管用多了。"
+            ])
+        } else if maxLean >= 22.0 {
+            viralQuote = pick([
+                "以 \(apexSpdStr) km/h 顺滑切出 \(leanStr)° \(dirChar)弯，刚好把晚风切成两半。",
+                "\(apexSpdStr) km/h 压出 \(leanStr)°，不拼命、不磨膝，但每个弯都像开了辅助线。",
+                "轻轻松松 \(leanStr)° 配 \(apexSpdStr) km/h，属于交警看了点头、摩友看了点赞的程度。",
+                "以 \(apexSpdStr) km/h 划出 \(leanStr)° 弧线，油门不大，情绪价值直接拉满。"
+            ])
+        } else if sSmooth >= 0.85 {
+            viralQuote = pick([
+                "丝滑度 \(smoothInt) 分，后座放杯冰美式跑完大概还剩八分满。",
+                "丝滑 \(smoothInt) 分，油门给得像抹黄油，后座带猫都不会炸毛。",
+                "控车丝滑 \(smoothInt) 分，这一趟平顺得像开了轨道巡航。",
+                "\(smoothInt) 分丝滑拿捏，不猛轰不急刹，省下来的油够多喝两杯美式。"
+            ])
+        } else {
+            viralQuote = pick([
+                "均速 \(avgSpdStr) km/h 吹风摸鱼，不赶时间，只负责把烦恼留在尾气里。",
+                "轻松溜达 \(distStr) km，车速不快，但快乐已经超速了。",
+                "虽然只跑了 \(distStr) km，但戴上头盔的这 \(durStr)，世界彻底静音。",
+                "不卷极速不卷倾角，今天主打一个「活着、骑着、吹着风」。"
+            ])
         }
 
         let theme = pickSceneTheme(date: session.startTime, elevRange: session.maxElevation - session.minElevation, leanPct: leanPct)
@@ -340,7 +559,7 @@ struct RiderPersonaSummary {
             subMetrics: sub,
             tags: tags,
             descriptionLines: profile.desc,
-            quote: profile.quote,
+            quote: viralQuote,
             traits: [
                 ("压弯", sLean),
                 ("爆发", sBurst),

@@ -23,9 +23,15 @@ final class MotionAndCalibrationService: ObservableObject {
     @Published var gLat: Double = 0
     @Published var gLon: Double = 0
     @Published var gVert: Double = 0
+    struct GTrailPoint: Equatable {
+        let gLat: Double
+        let gLon: Double
+    }
+
     @Published var peakGLat: Double = 0
     @Published var peakGLonAccel: Double = 0
     @Published var peakGLonBrake: Double = 0
+    @Published var gTrail: [GTrailPoint] = []
     @Published var gyroRateDegPerSec: Double = 0
 
     @Published var isManualCalibrating: Bool = false
@@ -110,6 +116,7 @@ final class MotionAndCalibrationService: ObservableObject {
         peakGLat = 0
         peakGLonAccel = 0
         peakGLonBrake = 0
+        gTrail.removeAll()
     }
 
     /// Starts a 2-second upright averaging calibration for the live dashboard gauge.
@@ -223,6 +230,11 @@ final class MotionAndCalibrationService: ObservableObject {
             self.gLon = self.gLon * (1 - alpha) + bikeG.gLon * alpha
             self.gVert = self.gVert * (1 - alpha) + bikeG.gVert * alpha
             self.gyroRateDegPerSec = self.gyroRateDegPerSec * (1 - alpha) + gyroMag * alpha
+
+            self.gTrail.append(GTrailPoint(gLat: self.gLat, gLon: self.gLon))
+            if self.gTrail.count > 24 {
+                self.gTrail.removeFirst(self.gTrail.count - 24)
+            }
 
             if abs(self.gLat) > self.peakGLat {
                 self.peakGLat = abs(self.gLat)

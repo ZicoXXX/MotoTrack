@@ -13,6 +13,24 @@ struct TrackDetailView: View {
         var id: String { rawValue }
     }
 
+    enum TelemetryChartMetric: String, CaseIterable, Identifiable {
+        case lean = "倾角"
+        case speed = "速度"
+        case elevation = "海拔"
+        case gForce = "G 值"
+        var id: String { rawValue }
+    }
+
+    struct ApexMomentItem: Identifiable {
+        let id: String
+        let title: String
+        let value: String
+        let detail: String
+        let icon: String
+        let color: Color
+        let pointIndex: Int
+    }
+
     @State private var useAutoCalibration = true
     @State private var cachedPreview: PoseCalibrationEngine.CalibratedSessionResult?
     @State private var routeColorMode: RouteColorMode = .lean
@@ -21,6 +39,8 @@ struct TrackDetailView: View {
     @State private var exportedItem: ExportShareItem?
     @State private var calibrationReport: AutoCalibrationReport?
     @State private var exportError: String?
+    @State private var selectedChartMetric: TelemetryChartMetric = .lean
+    @State private var scrubbedIndex: Int? = nil
 
     struct ExportShareItem: Identifiable {
         let id = UUID()
@@ -91,6 +111,20 @@ struct TrackDetailView: View {
                             Marker(wp.label, coordinate: CoordinateTransform.wgs84ToGCJ02(CLLocationCoordinate2D(latitude: wp.latitude, longitude: wp.longitude)))
                                 .tint(.cyan)
                         }
+                        if let idx = scrubbedIndex, idx >= 0, idx < points.count {
+                            let pt = points[idx]
+                            Annotation("", coordinate: CoordinateTransform.wgs84ToGCJ02(pt.coordinate)) {
+                                ZStack {
+                                    Circle()
+                                        .fill(Color.orange.opacity(0.32))
+                                        .frame(width: 28, height: 28)
+                                    Circle()
+                                        .fill(Color.white)
+                                        .frame(width: 12, height: 12)
+                                        .overlay(Circle().stroke(Color.orange, lineWidth: 3))
+                                }
+                            }
+                        }
                     }
                     .mapStyle(useHybridMap ? .hybrid(elevation: .realistic) : .standard)
                     .frame(height: 240)
@@ -152,44 +186,153 @@ struct TrackDetailView: View {
                 }
                 .padding(.horizontal)
 
-                // Elevation Chart
-                if points.count > 1 {
-                    let chartPoints = downsampleForCharts(points, maxCount: 250)
+                // 4 Apex Moments ("摩刻瞬间") quick-jump cards
+                if points.count > 2 {
+                    let moments = computeApexMoments(points)
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("海拔剖面（融合高度）")
-                            .font(.headline)
-                        Chart(Array(chartPoints.enumerated()), id: \.offset) { idx, pt in
-                            AreaMark(
-                                x: .value("时间", pt.timestamp),
-                                y: .value("海拔(m)", pt.fusedElevation)
-                            )
-                            .foregroundStyle(.orange.opacity(0.25))
-                            LineMark(
-                                x: .value("时间", pt.timestamp),
-                                y: .value("海拔(m)", pt.fusedElevation)
-                            )
-                            .foregroundStyle(.orange)
+                        HStack {
+                            Label("摩刻瞬间", systemImage: "sparkles")
+                                .font(.headline)
+                                .foregroundStyle(.white)
+                            Spacer()
+                            Text("点击定位到轨迹")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
                         }
-                        .frame(height: 150)
+
+                        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+                            ForEach(moments) { moment in
+                                let isActive = scrubbedIndex == moment.pointIndex
+                                Button {
+                                    withAnimation(.easeInOut(duration: 0.18)) {
+                                        scrubbedIndex = moment.pointIndex
+                                    }
+                                } label: {
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        HStack(spacing: 5) {
+                                            Image(systemName: moment.icon)
+                                                .font(.caption2)
+                                                .foregroundStyle(moment.color)
+                                            Text(moment.title)
+                                                .font(.caption2.weight(.semibold))
+                                                .foregroundStyle(.secondary)
+                                            Spacer()
+                                        }
+                                        Text(moment.value)
+                                            .font(.subheadline.weight(.bold).monospacedDigit())
+                                            .foregroundStyle(.white)
+                                        Text(moment.detail)
+                                            .font(.caption2.monospacedDigit())
+                                            .foregroundStyle(moment.color.opacity(0.9))
+                                            .lineLimit(1)
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(10)
+                                    .background(
+                                        (isActive ? moment.color.opacity(0.18) : Color.white.opacity(0.06)),
+                                        in: RoundedRectangle(cornerRadius: 12)
+                                    )
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 12)
+                                            .stroke(isActive ? moment.color.opacity(0.8) : Color.clear, lineWidth: 1)
+                                    )
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
                     }
                     .padding()
                     .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 16))
                     .padding(.horizontal)
+                }
 
-                    // Lean Angle Chart
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("压弯倾角变化（°）")
-                            .font(.headline)
-                        Chart(Array(chartPoints.enumerated()), id: \.offset) { idx, pt in
-                            LineMark(
-                                x: .value("时间", pt.timestamp),
-                                y: .value("倾角(°)", pt.attitude.roll)
-                            )
-                            .foregroundStyle(.cyan)
-                            RuleMark(y: .value("直立", 0))
-                                .foregroundStyle(.white.opacity(0.25))
+                // Interactive Telemetry Scrubber (synced with Map cursor)
+                if points.count > 1 {
+                    let chartPoints = downsampleForCharts(points, maxCount: 240)
+                    let activeIdx = min(points.count - 1, max(0, scrubbedIndex ?? 0))
+                    let activePt = points[activeIdx]
+
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Text("遥测曲线联动回放")
+                                .font(.headline)
+                            Spacer()
+                            if scrubbedIndex != nil {
+                                Button("重置光标") {
+                                    scrubbedIndex = nil
+                                }
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(.orange)
+                            }
                         }
-                        .frame(height: 150)
+
+                        Picker("曲线维度", selection: $selectedChartMetric) {
+                            ForEach(TelemetryChartMetric.allCases) { m in
+                                Text(m.rawValue).tag(m)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+
+                        // Live scrubbed readout strip
+                        HStack(spacing: 10) {
+                            Text(activePt.timestamp.formatted(date: .omitted, time: .standard))
+                                .font(.caption.weight(.bold).monospacedDigit())
+                                .foregroundStyle(.orange)
+                            Text(String(format: "%.0f km/h", activePt.speedKmh))
+                                .font(.caption.weight(.semibold).monospacedDigit())
+                                .foregroundStyle(.white)
+                            Text(String(format: "%@%.1f°", activePt.attitude.roll < -1 ? "左" : (activePt.attitude.roll > 1 ? "右" : ""), abs(activePt.attitude.roll)))
+                                .font(.caption.weight(.semibold).monospacedDigit())
+                                .foregroundStyle(.cyan)
+                            Text(String(format: "%.2fG", hypot(activePt.attitude.gLat, activePt.attitude.gLon)))
+                                .font(.caption.weight(.semibold).monospacedDigit())
+                                .foregroundStyle(.yellow)
+                            Spacer()
+                            Text(String(format: "%.0fm", activePt.fusedElevation))
+                                .font(.caption2.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
+
+                        Chart {
+                            ForEach(Array(chartPoints.enumerated()), id: \.offset) { _, pt in
+                                let val = metricValue(for: pt, metric: selectedChartMetric)
+                                if selectedChartMetric == .elevation {
+                                    AreaMark(
+                                        x: .value("时间", pt.timestamp),
+                                        y: .value(selectedChartMetric.rawValue, val)
+                                    )
+                                    .foregroundStyle(.orange.opacity(0.22))
+                                }
+                                LineMark(
+                                    x: .value("时间", pt.timestamp),
+                                    y: .value(selectedChartMetric.rawValue, val)
+                                )
+                                .foregroundStyle(metricColor(for: selectedChartMetric))
+                            }
+                            if selectedChartMetric == .lean {
+                                RuleMark(y: .value("直立", 0))
+                                    .foregroundStyle(.white.opacity(0.22))
+                            }
+                            if scrubbedIndex != nil {
+                                RuleMark(x: .value("当前", activePt.timestamp))
+                                    .foregroundStyle(.orange)
+                                    .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+                            }
+                        }
+                        .frame(height: 165)
+
+                        Slider(
+                            value: Binding(
+                                get: { Double(scrubbedIndex ?? 0) },
+                                set: { scrubbedIndex = Int(round($0)) }
+                            ),
+                            in: 0...Double(max(1, points.count - 1)),
+                            step: 1
+                        )
+                        .tint(.orange)
                     }
                     .padding()
                     .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 16))
@@ -301,6 +444,87 @@ struct TrackDetailView: View {
             i = end
         }
         return segments
+    }
+
+    private func metricValue(for pt: TrackPoint, metric: TelemetryChartMetric) -> Double {
+        switch metric {
+        case .lean: return pt.attitude.roll
+        case .speed: return pt.speedKmh
+        case .elevation: return pt.fusedElevation
+        case .gForce: return hypot(pt.attitude.gLat, pt.attitude.gLon)
+        }
+    }
+
+    private func metricColor(for metric: TelemetryChartMetric) -> Color {
+        switch metric {
+        case .lean: return .cyan
+        case .speed: return .orange
+        case .elevation: return .green
+        case .gForce: return .yellow
+        }
+    }
+
+    private func computeApexMoments(_ points: [TrackPoint]) -> [ApexMomentItem] {
+        guard !points.isEmpty else { return [] }
+        var leftIdx = 0
+        var rightIdx = 0
+        var speedIdx = 0
+        var gIdx = 0
+
+        for i in 0..<points.count {
+            if points[i].attitude.roll < points[leftIdx].attitude.roll { leftIdx = i }
+            if points[i].attitude.roll > points[rightIdx].attitude.roll { rightIdx = i }
+            if points[i].speedKmh > points[speedIdx].speedKmh { speedIdx = i }
+            let gCur = hypot(points[i].attitude.gLat, points[i].attitude.gLon)
+            let gBest = hypot(points[gIdx].attitude.gLat, points[gIdx].attitude.gLon)
+            if gCur > gBest { gIdx = i }
+        }
+
+        let lp = points[leftIdx]
+        let rp = points[rightIdx]
+        let sp = points[speedIdx]
+        let gp = points[gIdx]
+        let gMag = hypot(gp.attitude.gLat, gp.attitude.gLon)
+        let gTag = gp.attitude.gLon < -0.15 ? "重刹" : (gp.attitude.gLon > 0.15 ? "加速" : "过弯")
+
+        return [
+            ApexMomentItem(
+                id: "left",
+                title: "最大左倾",
+                value: String(format: "%.1f°", abs(min(0, lp.attitude.roll))),
+                detail: String(format: "%.0f km/h · %@", lp.speedKmh, lp.timestamp.formatted(date: .omitted, time: .shortened)),
+                icon: "arrow.turn.up.left",
+                color: .cyan,
+                pointIndex: leftIdx
+            ),
+            ApexMomentItem(
+                id: "right",
+                title: "最大右倾",
+                value: String(format: "%.1f°", max(0, rp.attitude.roll)),
+                detail: String(format: "%.0f km/h · %@", rp.speedKmh, rp.timestamp.formatted(date: .omitted, time: .shortened)),
+                icon: "arrow.turn.up.right",
+                color: .orange,
+                pointIndex: rightIdx
+            ),
+            ApexMomentItem(
+                id: "speed",
+                title: "最高极速",
+                value: String(format: "%.1f km/h", sp.speedKmh),
+                detail: sp.timestamp.formatted(date: .omitted, time: .standard),
+                icon: "speedometer",
+                color: .red,
+                pointIndex: speedIdx
+            ),
+            ApexMomentItem(
+                id: "gforce",
+                title: "峰值 G 值",
+                value: String(format: "%.2f G", gMag),
+                detail: "\(gTag) · \(gp.timestamp.formatted(date: .omitted, time: .shortened))",
+                icon: "bolt.fill",
+                color: .yellow,
+                pointIndex: gIdx
+            )
+        ]
     }
 
     private func downsampleForCharts(_ points: [TrackPoint], maxCount: Int) -> [TrackPoint] {
