@@ -1,8 +1,8 @@
 {
-  "latestVersion": "0.04.000",
+  "latestVersion": "0.04.001",
   "minSupportedVersion": "0.02.000",
-  "releaseNotes": "1. 仪表常亮防息屏 + 高刷 30Hz / 省电 10Hz 独立切换\n2. 手机安装方向支持自动判断，录制期间自动锁定配置\n3. 导航级隧道/无信号智能均值速度过滤 + 10 分钟静止忘关提醒\n4. 新增 11 套电影感风景与道路底图（共 21 套），自定义图片前置 + 换一句梗\n5. 路线页新增「骑士生涯档案」总览卡 + GitHub OTA 检查更新",
+  "releaseNotes": "1. 设置页新增「分享海报显示地区」隐私开关，关闭后自动屏蔽海报标签与文案中的区县/城市名\n2. 优化 9:16 骑行记忆海报中间副指标为大字号双行居中排版，彻底杜绝数据截断\n3. 补全 TOP 3 最高速度 km/h 单位与底部金句换行保护",
   "downloadURL": "https://github.com/ZicoXXX/MotoTrack/releases/tag/latest",
-  "publishedAt": "2026-12-31T06:40:00Z",
+  "publishedAt": "2026-12-31T07:08:00Z",
   "forceUpdate": false
 }

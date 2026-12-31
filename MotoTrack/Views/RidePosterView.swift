@@ -228,7 +228,7 @@ struct RiderPersonaSummary {
         return out
     }
 
-    static func analyze(session: TrackSession, points: [TrackPoint], quoteOffset: Int = 0) -> RiderPersonaSummary {
+    static func analyze(session: TrackSession, points: [TrackPoint], quoteOffset: Int = 0, showRegion: Bool = true) -> RiderPersonaSummary {
         let valid = points.isEmpty ? session.points : points
         let distKm = session.totalDistanceMeters / 1000.0
         let durSec = max(0, session.duration)
@@ -404,7 +404,7 @@ struct RiderPersonaSummary {
             HeroCandidate(
                 key: "speed",
                 label: "最高速度",
-                value: String(format: "%.1f", maxSpd),
+                value: String(format: "%.1f km/h", maxSpd),
                 standout: (maxSpd / 130.0) + (maxSpd >= 110.0 ? 0.25 : 0.0)
             ),
             HeroCandidate(
@@ -447,11 +447,32 @@ struct RiderPersonaSummary {
 
         candidates.sort { $0.standout > $1.standout }
         let top3 = Array(candidates.prefix(3))
+        let top3Keys = Set(top3.map(\.key))
         let hero: [(String, String)] = top3.map { ($0.label, $0.value) }
-        let sub = String(
-            format: "左 %.1f° / 右 %.1f° · 极速 %.1f km/h · 距离 %.2f km · 时长 %@ · 爬升 +%.0f m",
-            maxLeft, maxRight, maxSpd, distKm, durStr, elevGain
-        )
+
+        // Build concise, non-duplicated secondary metrics balanced across 2 crisp lines
+        var subParts: [String] = [String(format: "左 %.1f° / 右 %.1f°", maxLeft, maxRight)]
+        if !top3Keys.contains("speed") {
+            subParts.append(String(format: "极速 %.0f km/h", maxSpd))
+        }
+        if !top3Keys.contains("distance") {
+            subParts.append(String(format: "距离 %.1f km", distKm))
+        }
+        if !top3Keys.contains("duration") {
+            subParts.append("时长 \(durStr)")
+        }
+        if !top3Keys.contains("elev") {
+            subParts.append(String(format: "爬升 +%.0f m", elevGain))
+        }
+        let sub: String
+        if subParts.count >= 4 {
+            let splitAt = (subParts.count + 1) / 2
+            let line1 = subParts[..<splitAt].joined(separator: " · ")
+            let line2 = subParts[splitAt...].joined(separator: " · ")
+            sub = "\(line1)\n\(line2)"
+        } else {
+            sub = subParts.joined(separator: " · ")
+        }
 
         // Deterministic variant seed based on session start time (+ user cycle offset)
         let seed = abs(Int(session.startTime.timeIntervalSince1970)) + abs(quoteOffset)
@@ -464,7 +485,7 @@ struct RiderPersonaSummary {
         var tags: [(text: String, highlight: Bool)] = []
         let dirChar = maxLeanIsLeft ? "左" : "右"
         if let w = session.weather {
-            let prefix = w.regionName.isEmpty ? "" : "\(w.regionName) · "
+            let prefix = (showRegion && !w.regionName.isEmpty) ? "\(w.regionName) · " : ""
             if w.isSevere {
                 if w.badgeTitle.contains("雨") || w.badgeTitle.contains("雷") {
                     tags.append((pick(["\(prefix)雨中硬汉", "鞋里养鱼骑士", "⚠️ \(prefix)\(w.badgeTitle)"]), true))
@@ -475,8 +496,10 @@ struct RiderPersonaSummary {
                 } else {
                     tags.append(("⚠️ \(prefix)\(w.badgeTitle)", true))
                 }
-            } else if !w.regionName.isEmpty {
+            } else if showRegion && !w.regionName.isEmpty {
                 tags.append(("\(w.regionName) · \(w.badgeTitle)", false))
+            } else if !w.badgeTitle.isEmpty {
+                tags.append((w.badgeTitle, false))
             }
         }
 
@@ -533,13 +556,15 @@ struct RiderPersonaSummary {
         let avgSpdStr = String(format: "%.0f", avgMovingSpd)
         let accelStr = String(format: "%.2f", peakAccel)
         let brakeStr = String(format: "%.2f", peakBrake)
-        let regionPrefix = session.weather?.regionName ?? ""
+        let regionPrefix = showRegion ? (session.weather?.regionName ?? "") : ""
         let tempStr = session.weather.map { String(format: "%.0f", $0.temperatureC) } ?? ""
 
         let viralQuote: String
         if let w = session.weather, w.isSevere, (w.badgeTitle.contains("雨") || w.badgeTitle.contains("雷")) {
+            let lead = [regionPrefix, tempStr.isEmpty ? "" : "\(tempStr)°C"].filter { !$0.isEmpty }.joined(separator: " ")
+            let leadWithSpace = lead.isEmpty ? "" : "\(lead) "
             viralQuote = pick([
-                "\(regionPrefix)\(tempStr.isEmpty ? "" : " \(tempStr)°C ")淋着雨还以 \(apexSpdStr) km/h 压出 \(leanStr)°，防水衣里装的全是倔强。",
+                "\(leadWithSpace)淋着雨还以 \(apexSpdStr) km/h 压出 \(leanStr)°，防水衣里装的全是倔强。",
                 "下着雨照样骑完 \(distStr) km，别人出门打伞，骑士出门打胎。",
                 "雨天干出 \(leanStr)° 倾角，鞋里能养鱼，心里全是火。",
                 "\(regionPrefix.isEmpty ? "这场" : regionPrefix)降雨拦不住出门的心，雨点打在镜片上，自动开启赛博滤镜。"
@@ -694,9 +719,10 @@ struct RidePosterCanvas: View {
     var isCustomBackground: Bool = false
     var routeColorMode: TrackDetailView.RouteColorMode = .solid
     var quoteOffset: Int = 0
+    var showRegion: Bool = true
 
     private var summary: RiderPersonaSummary {
-        RiderPersonaSummary.analyze(session: session, points: points, quoteOffset: quoteOffset)
+        RiderPersonaSummary.analyze(session: session, points: points, quoteOffset: quoteOffset, showRegion: showRegion)
     }
 
     private var displayName: String {
@@ -802,10 +828,10 @@ struct RidePosterCanvas: View {
                                 .font(.system(size: 8.5, weight: .medium))
                                 .foregroundStyle(Color(red: 1.0, green: 0.80, blue: 0.54).opacity(0.95))
                             Text(item.value)
-                                .font(.system(size: 16, weight: .bold).monospacedDigit())
+                                .font(.system(size: 15, weight: .bold).monospacedDigit())
                                 .foregroundStyle(.white)
                                 .lineLimit(1)
-                                .minimumScaleFactor(0.8)
+                                .minimumScaleFactor(0.72)
                         }
                         .frame(maxWidth: .infinity)
                     }
@@ -816,16 +842,18 @@ struct RidePosterCanvas: View {
                 .padding(.horizontal, 26)
                 .padding(.top, 8)
 
-                // Secondary metrics promoted to equal crisp readability
+                // Secondary metrics: 2 balanced lines at prominent readable size
                 Text(info.subMetrics)
-                    .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(.white.opacity(0.92))
+                    .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(.white.opacity(0.94))
                     .multilineTextAlignment(.center)
+                    .lineSpacing(3)
                     .lineLimit(2)
-                    .minimumScaleFactor(0.8)
+                    .minimumScaleFactor(0.82)
+                    .fixedSize(horizontal: false, vertical: true)
                     .shadow(color: .black.opacity(0.55), radius: 3, y: 1)
-                    .padding(.horizontal, 22)
-                    .padding(.top, 6)
+                    .padding(.horizontal, 18)
+                    .padding(.top, 7)
 
                 // Weather & riding bias tags
                 if !info.tags.isEmpty {
@@ -915,6 +943,10 @@ struct RidePosterCanvas: View {
                 Text(info.quote)
                     .font(.system(size: 9.5))
                     .foregroundStyle(.white.opacity(0.9))
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.82)
+                    .padding(.horizontal, 22)
                     .padding(.bottom, 8)
 
                 Text(displayName.isEmpty ? "摩刻 · 骑行记忆" : "\(displayName)的骑行记忆")
@@ -1069,6 +1101,7 @@ struct RidePosterPreviewSheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @AppStorage("mototrack.rider.name") private var riderName: String = ""
+    @AppStorage("mototrack.poster.showRegion") private var showRegionOnPoster: Bool = true
     @State private var avatarImage: UIImage?
     @State private var selectedPreset: PosterBackgroundPreset = .auto
     @State private var presetBackgroundImage: UIImage?
@@ -1210,7 +1243,8 @@ struct RidePosterPreviewSheet: View {
                 backgroundImage: activeBackgroundImage,
                 isCustomBackground: customBgImage != nil,
                 routeColorMode: routeColorMode,
-                quoteOffset: quoteOffset
+                quoteOffset: quoteOffset,
+                showRegion: showRegionOnPoster
             )
             .scaleEffect(scale)
             .frame(width: 360 * scale, height: 640 * scale)

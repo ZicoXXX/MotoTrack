@@ -8,6 +8,7 @@ struct CalibrationView: View {
 
     @StateObject private var otaService = OTAUpdateService()
     @AppStorage("mototrack.rider.name") private var riderName: String = ""
+    @AppStorage("mototrack.poster.showRegion") private var showRegionOnPoster: Bool = true
     @State private var selectedPhotoItem: PhotosPickerItem?
     @State private var showAvatarPicker = false
     @State private var avatarImage: UIImage?
@@ -34,7 +35,7 @@ struct CalibrationView: View {
                     }
                 }
 
-                Section("骑手档案（用于海报签名）") {
+                Section("骑手档案与海报隐私") {
                     HStack(spacing: 14) {
                         Button {
                             isNameFocused = false
@@ -79,6 +80,13 @@ struct CalibrationView: View {
                         }
                     }
                     .padding(.vertical, 4)
+
+                    Toggle("分享海报显示地区", isOn: $showRegionOnPoster)
+                    Text(showRegionOnPoster
+                         ? "海报标签与天气文案中会显示骑行所在区县（如「番禺区 · 雨中硬汉」）。"
+                         : "已开启位置隐私保护，海报标签与文案中将自动隐藏区县和城市名称。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
 
                 Section("实时姿态预览") {
@@ -235,7 +243,7 @@ struct CalibrationView: View {
                         Text("当前版本")
                             .font(.subheadline)
                         Spacer()
-                        Text("v\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.04.000")")
+                        Text("v\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.04.001")")
                             .font(.subheadline.monospacedDigit())
                             .foregroundStyle(.secondary)
                     }
